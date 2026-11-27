@@ -31,7 +31,8 @@ import {
   Paperclip,
   Check,
   CheckCheck,
-  Play
+  Play,
+  MessageSquare
 } from 'lucide-react';
 import { supabaseBrowser } from '@/lib/supabaseBrowser';
 import { VideoPlayer } from '@/components/classroom/VideoPlayer';
@@ -77,6 +78,11 @@ export default function CourseClassroomPage({ params }: ClassroomPageProps) {
   // Control de checkboxes y progreso
   const [completedItems, setCompletedItems] = useState<string[]>([]);
   const [isSavingProgress, setIsSavingProgress] = useState(false);
+
+  // Estados de Vigencia de 4 Meses
+  const [courseValidity, setCourseValidity] = useState<any>(null);
+  const [isCourseExpired, setIsCourseExpired] = useState(false);
+  const [showFirstAccessAlert, setShowFirstAccessAlert] = useState(false);
 
   // Filtros de búsqueda en materiales
   const [searchQuery, setSearchQuery] = useState('');
@@ -161,6 +167,36 @@ export default function CourseClassroomPage({ params }: ClassroomPageProps) {
         setIsEnrolled(userHasAccess);
 
         if (!userHasAccess) {
+          setIsLoading(false);
+          return;
+        }
+
+        // 2. Validar y registrar vigencia de 4 meses a partir del primer acceso
+        let validityData: any = null;
+        try {
+          const valRes = await fetch('/api/courses/validity', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              course_id: courseData.id,
+              user_id: user.id,
+            }),
+          });
+          if (valRes.ok) {
+            const valJson = await valRes.json();
+            validityData = valJson.validity;
+            setCourseValidity(valJson.validity);
+            if (valJson.just_started) {
+              setShowFirstAccessAlert(true);
+            }
+          }
+        } catch (valErr) {
+          console.warn('Error comprobando vigencia de 4 meses:', valErr);
+        }
+
+        // Si expiró la vigencia y no es docente ni admin, bloquear acceso
+        if (validityData?.is_expired && !isAdminOrTeacher) {
+          setIsCourseExpired(true);
           setIsLoading(false);
           return;
         }
@@ -444,6 +480,73 @@ export default function CourseClassroomPage({ params }: ClassroomPageProps) {
     );
   }
 
+  // VIGENCIA DE 4 MESES FINALIZADA
+  if (isCourseExpired) {
+    return (
+      <div className="min-h-screen bg-zinc-950 text-white flex flex-col">
+        <header className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="relative w-8 h-8 rounded-lg overflow-hidden shrink-0">
+              <Image src="/logo.png" alt="Click Agro" fill sizes="32px" className="object-contain" priority />
+            </div>
+            <span className="text-sm font-black tracking-tight text-white">
+              ACADEMIA <span className="text-agro-400">CLICK AGRO</span>
+            </span>
+          </div>
+          <Link
+            href="/dashboard"
+            className="text-xs font-semibold text-zinc-400 hover:text-white flex items-center gap-1.5 transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Volver a Mis Cursos</span>
+          </Link>
+        </header>
+
+        <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
+          <div className="max-w-md w-full bg-zinc-900 border border-zinc-800 rounded-3xl p-6 sm:p-8 text-center shadow-2xl space-y-5">
+            <div className="w-16 h-16 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-400 flex items-center justify-center mx-auto">
+              <Lock className="w-8 h-8" />
+            </div>
+
+            <div>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-rose-950/60 text-rose-300 border border-rose-800 mb-2">
+                <Clock className="w-3.5 h-3.5 text-rose-400" />
+                Vigencia de 4 Meses Finalizada
+              </span>
+              <h1 className="text-xl sm:text-2xl font-black text-white mt-1">
+                Período de Acceso Concluido
+              </h1>
+              <p className="text-xs sm:text-sm text-zinc-400 mt-2 leading-relaxed">
+                El período de vigencia de 4 meses para el curso <strong className="text-zinc-200">"{course?.title}"</strong> finalizó {courseValidity?.formatted_expires_at ? `el ${courseValidity.formatted_expires_at}` : ''}.
+              </p>
+              <p className="text-xs text-zinc-500 mt-2">
+                Los cursos cuentan con 4 meses de acceso a partir de la fecha de inicio. Puedes renovar tu matrícula para continuar disfrutando del material actualizado.
+              </p>
+            </div>
+
+            <div className="space-y-3 pt-2">
+              <Link
+                href={`/checkout?course_id=${course?.id}`}
+                className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-agro-500 hover:bg-agro-600 text-white font-bold text-sm transition-all shadow-lg hover:shadow-agro-500/25"
+              >
+                <ShoppingBag className="w-4 h-4" />
+                <span>Renovar Acceso al Curso</span>
+              </Link>
+
+              <Link
+                href="/dashboard"
+                className="w-full inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl border border-zinc-700 hover:bg-zinc-800 text-zinc-300 font-semibold text-xs transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Volver a Mis Cursos</span>
+              </Link>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
   // ACCESO RESTRINGIDO
   if (!isEnrolled) {
     return (
@@ -540,8 +643,26 @@ export default function CourseClassroomPage({ params }: ClassroomPageProps) {
           </div>
         </div>
 
-        {/* Barra de Progreso Superior */}
+        {/* Barra de Progreso y Vigencia Superior */}
         <div className="flex items-center gap-3 shrink-0">
+          {/* Badge de Vigencia */}
+          {courseValidity && (
+            <div className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border ${
+              courseValidity.status === 'unlimited'
+                ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
+                : courseValidity.status === 'expiring_soon'
+                ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800 animate-pulse'
+                : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+            }`}>
+              <Calendar className="w-3.5 h-3.5 text-agro-500" />
+              <span>
+                {courseValidity.status === 'unlimited'
+                  ? 'Acceso Permanente'
+                  : `Vigencia: ${courseValidity.days_remaining} días restantes`}
+              </span>
+            </div>
+          )}
+
           <div className="flex items-center gap-2.5 bg-zinc-100 dark:bg-zinc-800/80 px-3.5 py-1.5 rounded-full border border-zinc-200 dark:border-zinc-700">
             <span className="text-xs text-zinc-500 font-medium hidden sm:inline">Progreso:</span>
             <div className="w-20 sm:w-28 h-2.5 bg-zinc-300 dark:bg-zinc-700 rounded-full overflow-hidden p-0.5">
@@ -562,6 +683,7 @@ export default function CourseClassroomPage({ params }: ClassroomPageProps) {
               studentName={currentUser?.full_name || 'Estudiante Click Agro'}
               courseId={course.id}
               userId={currentUser?.id || 'uid'}
+              certificationType={course?.certification_type || 'clickagro'}
             />
           )}
         </div>
@@ -570,13 +692,41 @@ export default function CourseClassroomPage({ params }: ClassroomPageProps) {
       {/* 2. CONTENIDO PRINCIPAL: TODOS LOS CONTENIDOS DISPONIBLES */}
       <main className="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-8">
         
-        {/* BANNER DE CABECERA DEL CURSO CON CONTROL GENERAL DE PROGRESO */}
+        {/* ALERTA DE PRIMER ACCESO: ACTIVACIÓN DE 4 MESES */}
+        {showFirstAccessAlert && courseValidity && (
+          <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-blue-950 border border-blue-400/40 text-white p-5 rounded-3xl shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 animate-in fade-in">
+            <div className="flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-blue-500/20 border border-blue-400/40 flex items-center justify-center text-blue-300 shrink-0">
+                <Sparkles className="w-6 h-6 text-amber-300" />
+              </div>
+              <div>
+                <p className="font-bold text-sm text-white flex items-center gap-2">
+                  <span>¡Bienvenido a tu primera clase!</span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-400 text-zinc-950 uppercase">
+                    Activado
+                  </span>
+                </p>
+                <p className="text-xs text-blue-200/90 mt-0.5">
+                  Hoy activaste tu período de <strong className="text-white">4 meses de vigencia</strong> para este curso. Tu acceso estará disponible hasta el <strong className="text-amber-300">{courseValidity.formatted_expires_at}</strong>.
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => setShowFirstAccessAlert(false)}
+              className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold text-white shrink-0 transition-colors"
+            >
+              Entendido
+            </button>
+          </div>
+        )}
+
+        {/* BANNER DE CABECERA DEL CURSO CON CONTROL GENERAL DE PROGRESO Y VIGENCIA */}
         <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800 p-6 sm:p-8 shadow-xs">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div className="space-y-2 max-w-3xl">
+            <div className="space-y-2 max-w-2xl">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-agro-50 dark:bg-agro-950/40 text-agro-700 dark:text-agro-300 border border-agro-200 dark:border-agro-800">
                 <Sparkles className="w-3.5 h-3.5 text-agro-500" />
-                <span>Curso Completo • Acceso Ilimitado</span>
+                <span>Curso Completo • Academia Click Agro</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-white leading-tight">
                 {course.title}
@@ -588,42 +738,83 @@ export default function CourseClassroomPage({ params }: ClassroomPageProps) {
               )}
             </div>
 
-            {/* TARJETA DE CONTROL DE AVANCE */}
-            <div className="bg-zinc-50 dark:bg-zinc-950/60 p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800/80 min-w-[260px] space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-zinc-500">
-                  Tu Avance en el Curso
-                </span>
-                <span className="text-base font-black text-agro-600 dark:text-agro-400">
-                  {progressPercentage}%
-                </span>
-              </div>
+            {/* CONTENEDOR DE TARJETAS DE MÉTRICAS: VIGENCIA + AVANCE */}
+            <div className="flex flex-col sm:flex-row lg:flex-col gap-3 min-w-[280px]">
+              {/* TARJETA DE VIGENCIA DE 4 MESES */}
+              {courseValidity && (
+                <div className={`p-4 rounded-2xl border text-xs space-y-2 ${
+                  courseValidity.status === 'unlimited'
+                    ? 'bg-zinc-50 dark:bg-zinc-950/60 border-zinc-200 dark:border-zinc-800'
+                    : courseValidity.status === 'expiring_soon'
+                    ? 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200'
+                    : 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-200'
+                }`}>
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-[11px] uppercase tracking-wider flex items-center gap-1.5 text-zinc-600 dark:text-zinc-400">
+                      <Calendar className="w-3.5 h-3.5 text-agro-500" />
+                      Vigencia (4 Meses)
+                    </span>
+                    <span className={`text-[10px] font-black px-2 py-0.5 rounded-full uppercase ${
+                      courseValidity.status === 'unlimited'
+                        ? 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
+                        : courseValidity.status === 'expiring_soon'
+                        ? 'bg-amber-400 text-zinc-950'
+                        : 'bg-emerald-500 text-white'
+                    }`}>
+                      {courseValidity.status === 'unlimited' ? 'Docente' : 'Activa'}
+                    </span>
+                  </div>
 
-              <div className="w-full h-3 bg-zinc-200 dark:bg-zinc-800 rounded-full overflow-hidden p-0.5">
-                <div
-                  className="h-full bg-gradient-to-r from-agro-500 to-emerald-400 rounded-full transition-all duration-500 ease-out"
-                  style={{ width: `${progressPercentage}%` }}
-                />
-              </div>
+                  <div>
+                    <p className="font-bold text-xs text-zinc-900 dark:text-zinc-100">
+                      {courseValidity.status === 'unlimited' 
+                        ? 'Acceso docente permanente' 
+                        : `Vence el ${courseValidity.formatted_expires_at}`}
+                    </p>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                      {courseValidity.status === 'unlimited'
+                        ? 'Sin límite temporal de visualización'
+                        : `Te quedan ${courseValidity.days_remaining} días para repasar todos los contenidos`}
+                    </p>
+                  </div>
+                </div>
+              )}
 
-              <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
-                <span>{completedCount} de {totalCount} completados</span>
-                {isCourseFinished ? (
-                  <span className="font-bold text-amber-500 flex items-center gap-1">
-                    <Award className="w-3.5 h-3.5" />
-                    ¡Completado!
+              {/* TARJETA DE CONTROL DE AVANCE */}
+              <div className="bg-zinc-50 dark:bg-zinc-950/60 p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800/80 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-zinc-500">
+                    Tu Avance en el Curso
                   </span>
-                ) : (
-                  <span>Marca los materiales utilizados</span>
+                  <span className="text-sm font-black text-agro-600 dark:text-agro-400">
+                    {progressPercentage}%
+                  </span>
+                </div>
+
+                <div className="w-full h-2.5 bg-zinc-200 dark:bg-zinc-800 rounded-full overflow-hidden p-0.5">
+                  <div
+                    className="h-full bg-gradient-to-r from-agro-500 to-emerald-400 rounded-full transition-all duration-500 ease-out"
+                    style={{ width: `${progressPercentage}%` }}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
+                  <span>{completedCount} de {totalCount} completados</span>
+                  {isCourseFinished ? (
+                    <span className="font-bold text-amber-500 flex items-center gap-1">
+                      <Award className="w-3.5 h-3.5" />
+                      ¡Completado!
+                    </span>
+                  ) : null}
+                </div>
+
+                {isSavingProgress && (
+                  <p className="text-[10px] text-agro-600 dark:text-agro-400 flex items-center gap-1">
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                    <span>Sincronizando progreso...</span>
+                  </p>
                 )}
               </div>
-
-              {isSavingProgress && (
-                <p className="text-[10px] text-agro-600 dark:text-agro-400 flex items-center gap-1">
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                  <span>Sincronizando progreso...</span>
-                </p>
-              )}
             </div>
           </div>
         </div>
@@ -653,28 +844,38 @@ export default function CourseClassroomPage({ params }: ClassroomPageProps) {
                 </div>
               </div>
 
-              {/* CHECKBOX DE CONTROL PARA EL VIDEO ACTUAL */}
-              <button
-                type="button"
-                onClick={() => toggleItemCheckbox(`video-${currentVideo.id}`)}
-                className={`inline-flex items-center gap-2.5 px-4 py-2 rounded-xl text-xs font-bold transition-all border ${
-                  completedItems.includes(`video-${currentVideo.id}`)
-                    ? 'bg-agro-50 border-agro-300 text-agro-700 dark:bg-agro-950/40 dark:border-agro-700/60 dark:text-agro-300'
-                    : 'bg-zinc-50 hover:bg-zinc-100 dark:bg-zinc-800/80 dark:hover:bg-zinc-700/80 border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300'
-                }`}
-              >
-                {completedItems.includes(`video-${currentVideo.id}`) ? (
-                  <>
-                    <CheckSquare className="w-4 h-4 text-agro-600 dark:text-agro-400" />
-                    <span>Clase Vista y Completada ✓</span>
-                  </>
-                ) : (
-                  <>
-                    <Square className="w-4 h-4 text-zinc-400" />
-                    <span>Marcar Clase como Vista</span>
-                  </>
-                )}
-              </button>
+              <div className="flex items-center gap-2 flex-wrap">
+                <a
+                  href="#seccion-consultas"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 transition-colors"
+                >
+                  <MessageSquare className="w-3.5 h-3.5 text-agro-500" />
+                  <span>Consultar sobre esta clase</span>
+                </a>
+
+                {/* CHECKBOX DE CONTROL PARA EL VIDEO ACTUAL */}
+                <button
+                  type="button"
+                  onClick={() => toggleItemCheckbox(`video-${currentVideo.id}`)}
+                  className={`inline-flex items-center gap-2.5 px-4 py-2 rounded-xl text-xs font-bold transition-all border ${
+                    completedItems.includes(`video-${currentVideo.id}`)
+                      ? 'bg-agro-50 border-agro-300 text-agro-700 dark:bg-agro-950/40 dark:border-agro-700/60 dark:text-agro-300'
+                      : 'bg-zinc-50 hover:bg-zinc-100 dark:bg-zinc-800/80 dark:hover:bg-zinc-700/80 border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300'
+                  }`}
+                >
+                  {completedItems.includes(`video-${currentVideo.id}`) ? (
+                    <>
+                      <CheckSquare className="w-4 h-4 text-agro-600 dark:text-agro-400" />
+                      <span>Clase Vista y Completada ✓</span>
+                    </>
+                  ) : (
+                    <>
+                      <Square className="w-4 h-4 text-zinc-400" />
+                      <span>Marcar Clase como Vista</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
 
             {/* SELECTOR INTERACTIVO DE CLASES / VIDEOS */}
@@ -951,16 +1152,10 @@ export default function CourseClassroomPage({ params }: ClassroomPageProps) {
         </div>
 
         {/* SECCIÓN 4: CONSULTAS Y DUDAS AL DOCENTE */}
-        <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800 p-6 sm:p-8 shadow-xs">
-          <h2 className="text-lg font-bold text-zinc-900 dark:text-white mb-1">
-            Espacio de Consultas Técnicas
-          </h2>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-6">
-            ¿Tienes dudas con respecto al material o a los casos de aplicación? Deja tu consulta aquí y el equipo docente te responderá.
-          </p>
-
+        <div id="seccion-consultas" className="bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800 p-6 sm:p-8 shadow-xs scroll-mt-24">
           <LessonComments
-            lessonId={activeLessonId || course.id}
+            lessonId={activeLessonId || currentVideo?.id || course.id}
+            lessonTitle={currentVideo?.title || 'la Clase Actual'}
             currentUser={currentUser}
           />
         </div>

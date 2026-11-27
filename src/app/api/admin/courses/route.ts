@@ -94,6 +94,9 @@ export async function POST(req: NextRequest) {
       price,
       image_url,
       is_published,
+      live_at,
+      zoom_link,
+      certification_type,
       lessons = [],
       first_lesson_title,
       video_youtube_id,
@@ -117,6 +120,11 @@ export async function POST(req: NextRequest) {
       price: Number(price) || 0,
       cover_image: image_url || null,
       is_published: Boolean(is_published),
+      live_at: live_at ? new Date(live_at).toISOString() : null,
+      zoom_link: zoom_link ? zoom_link.trim() : null,
+      certification_type: ['clickagro', 'clickagro_unlz'].includes(certification_type)
+        ? certification_type
+        : 'clickagro',
       updated_at: new Date().toISOString(),
     };
 

@@ -9,13 +9,16 @@ import {
   PlayCircle, 
   Award, 
   Clock, 
+  Calendar,
   CheckCircle2, 
   LogOut, 
   LayoutDashboard, 
   ArrowRight,
   Loader2,
   Sparkles,
-  User
+  User,
+  AlertTriangle,
+  Lock
 } from 'lucide-react';
 import { supabaseBrowser } from '@/lib/supabaseBrowser';
 
@@ -112,7 +115,16 @@ export default function StudentDashboardPage() {
           });
         }
 
-        // 2. Para cada curso, calcular porcentaje de avance según materiales y contenidos utilizados
+        // 2. Obtener el seguimiento de vigencia (course_access_tracking) de este alumno
+        const { data: trackingsData } = await supabaseBrowser
+          .from('course_access_tracking')
+          .select('course_id, first_accessed_at, expires_at')
+          .eq('user_id', user.id);
+
+        const trackingMap = new Map<string, any>();
+        (trackingsData || []).forEach((t: any) => trackingMap.set(t.course_id, t));
+
+        // 3. Para cada curso, calcular porcentaje de avance y vigencia de 4 meses
         const userCoursesProgress = user.user_metadata?.courses_progress || {};
 
         const coursesWithMetrics = await Promise.all(
@@ -146,6 +158,57 @@ export default function StudentDashboardPage() {
               ? Math.min(100, Math.round((completedCount / totalItems) * 100))
               : 0;
 
+            // Cálculo de vigencia de 4 meses desde el primer acceso
+            const tracking = trackingMap.get(course.id);
+            let validityInfo = {
+              status: 'unlimited',
+              is_started: true,
+              is_expired: false,
+              days_remaining: 9999,
+              message: 'Acceso Administrativo / Permanente',
+              formatted_date: '',
+            };
+
+            if (!isSystemAdmin) {
+              if (!tracking?.first_accessed_at) {
+                validityInfo = {
+                  status: 'not_started',
+                  is_started: false,
+                  is_expired: false,
+                  days_remaining: 120,
+                  message: 'Comenzará a contar al ingresar a tu primera clase',
+                  formatted_date: 'Sin iniciar',
+                };
+              } else {
+                const now = new Date();
+                const start = new Date(tracking.first_accessed_at);
+                const exp = tracking.expires_at 
+                  ? new Date(tracking.expires_at) 
+                  : new Date(new Date(start).setMonth(start.getMonth() + 4));
+
+                const diffMs = exp.getTime() - now.getTime();
+                const daysRemaining = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+                const isExpired = diffMs <= 0;
+
+                const formattedExpDate = exp.toLocaleDateString('es-AR', {
+                  day: 'numeric',
+                  month: 'short',
+                  year: 'numeric',
+                });
+
+                validityInfo = {
+                  status: isExpired ? 'expired' : (daysRemaining <= 15 ? 'expiring_soon' : 'active'),
+                  is_started: true,
+                  is_expired: isExpired,
+                  days_remaining: daysRemaining,
+                  formatted_date: formattedExpDate,
+                  message: isExpired 
+                    ? `Vigencia finalizada el ${formattedExpDate}` 
+                    : `Vence el ${formattedExpDate} (${daysRemaining} días restantes)`,
+                };
+              }
+            }
+
             return {
               ...course,
               cover_image: course.cover_image || course.image_url || null,
@@ -153,6 +216,7 @@ export default function StudentDashboardPage() {
               totalLessons: totalItems,
               completedLessons: completedCount,
               percentage,
+              validity: validityInfo,
             };
           })
         );
@@ -315,6 +379,33 @@ export default function StudentDashboardPage() {
                           <span className="text-[11px] font-semibold text-zinc-400">Academia Click Agro</span>
                         </div>
                       )}
+
+                      {/* Insignia de Vigencia en la Portada */}
+                      {course.validity?.status === 'not_started' && (
+                        <div className="absolute top-3 left-3 bg-blue-600/95 backdrop-blur text-white px-2.5 py-1 rounded-full text-[10px] font-bold flex items-center gap-1 shadow-md">
+                          <Clock className="w-3 h-3" />
+                          <span>4 Meses • Sin iniciar</span>
+                        </div>
+                      )}
+                      {course.validity?.status === 'active' && (
+                        <div className="absolute top-3 left-3 bg-emerald-600/95 backdrop-blur text-white px-2.5 py-1 rounded-full text-[10px] font-bold flex items-center gap-1 shadow-md">
+                          <Clock className="w-3 h-3" />
+                          <span>{course.validity.days_remaining} días restantes</span>
+                        </div>
+                      )}
+                      {course.validity?.status === 'expiring_soon' && (
+                        <div className="absolute top-3 left-3 bg-amber-500/95 backdrop-blur text-zinc-950 px-2.5 py-1 rounded-full text-[10px] font-black flex items-center gap-1 shadow-md animate-pulse">
+                          <AlertTriangle className="w-3 h-3" />
+                          <span>¡Vence en {course.validity.days_remaining} días!</span>
+                        </div>
+                      )}
+                      {course.validity?.status === 'expired' && (
+                        <div className="absolute top-3 left-3 bg-rose-600/95 backdrop-blur text-white px-2.5 py-1 rounded-full text-[10px] font-black uppercase flex items-center gap-1 shadow-md">
+                          <Lock className="w-3 h-3" />
+                          <span>Vigencia finalizada</span>
+                        </div>
+                      )}
+
                       {course.percentage === 100 && (
                         <div className="absolute top-3 right-3 bg-amber-400 text-zinc-950 px-2.5 py-1 rounded-full text-[10px] font-black uppercase flex items-center gap-1 shadow-sm">
                           <Award className="w-3.5 h-3.5" />
@@ -332,8 +423,36 @@ export default function StudentDashboardPage() {
                         {course.description}
                       </p>
 
+                      {/* Tarjeta de Vigencia de 4 Meses */}
+                      <div className={`p-3 rounded-2xl border text-xs flex items-start gap-2.5 ${
+                        course.validity?.status === 'expired'
+                          ? 'bg-rose-50/80 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900/50 text-rose-800 dark:text-rose-300'
+                          : course.validity?.status === 'expiring_soon'
+                          ? 'bg-amber-50/80 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/50 text-amber-800 dark:text-amber-300'
+                          : course.validity?.status === 'not_started'
+                          ? 'bg-blue-50/80 dark:bg-blue-950/20 border-blue-200 dark:border-blue-900/50 text-blue-800 dark:text-blue-300'
+                          : 'bg-zinc-50 dark:bg-zinc-950/60 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300'
+                      }`}>
+                        <Calendar className="w-4 h-4 shrink-0 mt-0.5 text-agro-600 dark:text-agro-400" />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-[11px] uppercase tracking-wide">
+                              Vigencia del Curso
+                            </span>
+                            {course.validity?.status === 'active' && (
+                              <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                                Activa
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] mt-0.5 leading-snug">
+                            {course.validity?.message}
+                          </p>
+                        </div>
+                      </div>
+
                       {/* Barra de Progreso */}
-                      <div className="pt-2">
+                      <div className="pt-1">
                         <div className="flex items-center justify-between text-xs mb-1 font-semibold">
                           <span className="text-zinc-500">Progreso del curso</span>
                           <span className="text-agro-600 dark:text-agro-400 font-bold">
@@ -355,13 +474,29 @@ export default function StudentDashboardPage() {
 
                   {/* Botón Acceder al Curso */}
                   <div className="p-6 pt-0">
-                    <Link
-                      href={`/dashboard/cursos/${course.slug}`}
-                      className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-zinc-900 dark:bg-zinc-800 hover:bg-agro-500 hover:text-white text-zinc-200 font-bold text-xs transition-all shadow-xs"
-                    >
-                      <PlayCircle className="w-4 h-4 text-agro-400 group-hover:text-white" />
-                      <span>{course.percentage === 0 ? 'Acceder al Curso' : 'Continuar Curso'}</span>
-                    </Link>
+                    {course.validity?.status === 'expired' ? (
+                      <Link
+                        href={`/checkout?course_id=${course.id}`}
+                        className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-all shadow-sm"
+                      >
+                        <Lock className="w-4 h-4" />
+                        <span>Vigencia Expirada • Renovar Acceso</span>
+                      </Link>
+                    ) : (
+                      <Link
+                        href={`/dashboard/cursos/${course.slug}`}
+                        className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-zinc-900 dark:bg-zinc-800 hover:bg-agro-500 hover:text-white text-zinc-200 font-bold text-xs transition-all shadow-xs"
+                      >
+                        <PlayCircle className="w-4 h-4 text-agro-400 group-hover:text-white" />
+                        <span>
+                          {course.validity?.status === 'not_started' 
+                            ? 'Iniciar Curso (Activar 4 Meses)' 
+                            : course.percentage === 0 
+                            ? 'Acceder al Curso' 
+                            : 'Continuar Curso'}
+                        </span>
+                      </Link>
+                    )}
                   </div>
                 </div>
               ))}

@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useState, useRef } from 'react';
 import { 
@@ -492,32 +492,30 @@ export const MultiResourceUploadZone: React.FC<MultiResourceUploadZoneProps> = (
 };
 
 // ==============================================================================
-// 3. COMPONENTE: YouTubeVideoInput (Exclusivo para URLs o IDs de YouTube)
+// 3. COMPONENTE: VideoInput (YouTube y Zoom grabado)
 // ==============================================================================
+
+/** Detecta si una URL es una grabación de Zoom */
+export function isZoomRecordingUrl(url?: string | null): boolean {
+  if (!url || !url.trim()) return false;
+  return /zoom\.us\/rec\//i.test(url.trim());
+}
+
 export function extractYouTubeId(urlOrId?: string | null): string | null {
   if (!urlOrId || !urlOrId.trim()) return null;
   const str = urlOrId.trim();
 
-  // 1. Si ya es exactamente un ID de 11 caracteres alfanuméricos/guiones
-  if (/^[a-zA-Z0-9_-]{11}$/.test(str)) {
-    return str;
-  }
+  if (/^[a-zA-Z0-9_-]{11}$/.test(str)) return str;
 
-  // 2. Regex que cubre todos los formatos de URLs de YouTube (watch, embed, shorts, live, youtu.be, m.youtube, youtube-nocookie)
   const match = str.match(
-    /(?:https?:\/\/)?(?:www\.|m\.)?(?:youtube(?:-nocookie)?\.com\/(?:(?:watch\/?\?(?:.*&)?v=)|(?:embed\/)|(?:v\/)|(?:shorts\/)|(?:live\/))|youtu\.be\/)([a-zA-Z0-9_-]{11})/i
+    /(?:https?:\/\/)?(?:www\.|m\.)?(?:youtube(?:-nocookie)?\.com\/(?:(?:watch\/?\\?(?:.*&)?v=)|(?:embed\/)|(?:v\/)|(?:shorts\/)|(?:live\/))|youtu\.be\/)([a-zA-Z0-9_-]{11})/i
   );
-  if (match && match[1]) {
-    return match[1];
-  }
+  if (match && match[1]) return match[1];
 
-  // 3. Fallback: extraer parámetro 'v' si existe
   try {
     const urlObj = new URL(str.startsWith('http') ? str : `https://${str}`);
     const vParam = urlObj.searchParams.get('v');
-    if (vParam && /^[a-zA-Z0-9_-]{11}$/.test(vParam)) {
-      return vParam;
-    }
+    if (vParam && /^[a-zA-Z0-9_-]{11}$/.test(vParam)) return vParam;
   } catch {}
 
   return null;
@@ -533,22 +531,27 @@ export interface YouTubeVideoInputProps {
 export const YouTubeVideoInput: React.FC<YouTubeVideoInputProps> = ({
   value,
   onChange,
-  placeholder = 'https://www.youtube.com/watch?v=... o https://youtu.be/...',
-  label = 'Enlace de Video de YouTube',
+  placeholder = 'https://www.youtube.com/watch?v=... o https://zoom.us/rec/share/...',
+  label = 'Video del Curso (YouTube o Zoom grabado)',
 }) => {
   const [showPreview, setShowPreview] = useState(false);
-  const ytId = extractYouTubeId(value);
-  const hasValue = Boolean(value && value.trim());
-  const isValid = Boolean(ytId);
+  const trimmed = (value || '').trim();
+  const isZoom = isZoomRecordingUrl(trimmed);
+  const ytId = isZoom ? null : extractYouTubeId(trimmed);
+  const hasValue = Boolean(trimmed);
+  const isValid = Boolean(ytId) || isZoom;
 
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
         <label className="font-semibold text-zinc-700 dark:text-zinc-300 block text-xs flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-red-600 inline-block" />
+          {isZoom
+            ? <span className="w-2 h-2 rounded-full bg-blue-500 inline-block" />
+            : <span className="w-2 h-2 rounded-full bg-red-600 inline-block" />}
           <span>{label}</span>
         </label>
-        {isValid && (
+
+        {isValid && !isZoom && ytId && (
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -563,12 +566,23 @@ export const YouTubeVideoInput: React.FC<YouTubeVideoInputProps> = ({
               target="_blank"
               rel="noopener noreferrer"
               className="text-[11px] text-zinc-400 hover:text-red-500 flex items-center gap-0.5"
-              title="Abrir en YouTube"
             >
               <ExternalLink className="w-3 h-3" />
               <span>YouTube</span>
             </a>
           </div>
+        )}
+
+        {isZoom && (
+          <a
+            href={trimmed}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[11px] text-blue-500 hover:text-blue-600 flex items-center gap-0.5 font-semibold"
+          >
+            <ExternalLink className="w-3 h-3" />
+            <span>Abrir en Zoom</span>
+          </a>
         )}
       </div>
 
@@ -581,6 +595,8 @@ export const YouTubeVideoInput: React.FC<YouTubeVideoInputProps> = ({
           className={`w-full px-3 py-2 pr-20 rounded-xl border bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-mono text-xs focus:outline-none focus:ring-2 ${
             hasValue && !isValid
               ? 'border-amber-400 dark:border-amber-500/50 focus:ring-amber-500'
+              : isZoom
+              ? 'border-blue-400 dark:border-blue-500/50 focus:ring-blue-500'
               : isValid
               ? 'border-emerald-400 dark:border-emerald-500/50 focus:ring-emerald-500'
               : 'border-zinc-200 dark:border-zinc-700 focus:ring-agro-500'
@@ -588,19 +604,12 @@ export const YouTubeVideoInput: React.FC<YouTubeVideoInputProps> = ({
         />
         <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
           {hasValue && (
-            <button
-              type="button"
-              onClick={() => onChange('')}
-              className="p-1 text-zinc-400 hover:text-rose-500 transition-colors"
-              title="Borrar enlace"
-            >
+            <button type="button" onClick={() => onChange('')} className="p-1 text-zinc-400 hover:text-rose-500 transition-colors">
               <Trash2 className="w-3.5 h-3.5" />
             </button>
           )}
           {isValid && (
-            <span title="Video de YouTube identificado">
-              <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-            </span>
+            <CheckCircle2 className={`w-4 h-4 ${isZoom ? 'text-blue-500' : 'text-emerald-500'}`} />
           )}
         </div>
       </div>
@@ -608,12 +617,37 @@ export const YouTubeVideoInput: React.FC<YouTubeVideoInputProps> = ({
       {hasValue && !isValid && (
         <div className="flex items-center gap-1.5 text-[11px] text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 p-2 rounded-lg border border-amber-200 dark:border-amber-900/50">
           <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-          <span>No pudimos detectar el ID de YouTube. Pega una URL completa (ej: https://www.youtube.com/watch?v=... o https://youtu.be/...)</span>
+          <span>URL no reconocida. Usá un enlace de YouTube o una grabación de Zoom (zoom.us/rec/share/...)</span>
         </div>
       )}
 
-      {/* Miniatura / Vista previa interactiva si el ID es válido */}
-      {isValid && (
+      {/* Card de grabación de Zoom */}
+      {isZoom && (
+        <div className="rounded-xl overflow-hidden border border-blue-200 dark:border-blue-800/60 bg-blue-50 dark:bg-blue-950/20 p-3 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+            <Video className="w-5 h-5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-700 dark:text-blue-300">
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <span>Grabación de Zoom vinculada</span>
+            </div>
+            <p className="text-[11px] text-blue-600/70 dark:text-blue-400/70 truncate mt-0.5 font-mono">{trimmed}</p>
+            <a
+              href={trimmed}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[11px] text-blue-600 dark:text-blue-400 hover:underline font-semibold mt-1 inline-flex items-center gap-1"
+            >
+              <ExternalLink className="w-3 h-3" />
+              Verificar grabación en Zoom
+            </a>
+          </div>
+        </div>
+      )}
+
+      {/* Miniatura / Vista previa de YouTube */}
+      {ytId && !isZoom && (
         <div className="rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-zinc-950 p-2.5 space-y-2">
           {showPreview ? (
             <div className="relative aspect-video rounded-lg overflow-hidden bg-black">
@@ -627,7 +661,7 @@ export const YouTubeVideoInput: React.FC<YouTubeVideoInputProps> = ({
             </div>
           ) : (
             <div className="flex items-center gap-3">
-              <div 
+              <div
                 onClick={() => setShowPreview(true)}
                 className="relative w-28 h-16 rounded-lg overflow-hidden bg-zinc-900 shrink-0 cursor-pointer group border border-zinc-800"
               >
@@ -647,9 +681,7 @@ export const YouTubeVideoInput: React.FC<YouTubeVideoInputProps> = ({
                   <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                   <span>Video de YouTube vinculado</span>
                 </div>
-                <p className="text-[11px] font-mono text-zinc-400 truncate mt-0.5">
-                  ID: {ytId}
-                </p>
+                <p className="text-[11px] font-mono text-zinc-400 truncate mt-0.5">ID: {ytId}</p>
                 <button
                   type="button"
                   onClick={() => setShowPreview(true)}
@@ -665,7 +697,7 @@ export const YouTubeVideoInput: React.FC<YouTubeVideoInputProps> = ({
       )}
 
       <p className="text-[10px] text-zinc-400">
-        Compatible con enlaces públicos y No Listados de YouTube (watch, share, shorts o ID de 11 caracteres).
+        Compatible con YouTube (watch, youtu.be, shorts) y grabaciones de Zoom (zoom.us/rec/share/...).
       </p>
     </div>
   );
@@ -673,5 +705,3 @@ export const YouTubeVideoInput: React.FC<YouTubeVideoInputProps> = ({
 
 // Alias para retrocompatibilidad
 export const VideoUploadZone = YouTubeVideoInput;
-
-

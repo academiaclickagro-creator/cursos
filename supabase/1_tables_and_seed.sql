@@ -24,6 +24,9 @@ CREATE TABLE IF NOT EXISTS public.courses (
   price NUMERIC(12,2) NOT NULL DEFAULT 0.00,
   cover_image TEXT,
   is_published BOOLEAN NOT NULL DEFAULT true,
+  live_at TIMESTAMPTZ,
+  zoom_link TEXT,
+  certification_type TEXT NOT NULL DEFAULT 'clickagro',
   created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
 );
@@ -128,7 +131,18 @@ CREATE TABLE IF NOT EXISTS public.certificates (
   UNIQUE(user_id, course_id)
 );
 
--- 12. COMMENTS
+-- 12. COURSE ACCESS TRACKING (Vigencia de 4 meses por curso)
+CREATE TABLE IF NOT EXISTS public.course_access_tracking (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  course_id UUID NOT NULL REFERENCES public.courses(id) ON DELETE CASCADE,
+  first_accessed_at TIMESTAMPTZ,
+  expires_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
+  UNIQUE(user_id, course_id)
+);
+
+-- 13. COMMENTS
 CREATE TABLE IF NOT EXISTS public.comments (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   lesson_id UUID NOT NULL REFERENCES public.lessons(id) ON DELETE CASCADE,

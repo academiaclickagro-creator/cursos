@@ -21,7 +21,9 @@ import {
   ArrowDown,
   ListPlus,
   Link2,
-  Play
+  Play,
+  Award,
+  GraduationCap
 } from 'lucide-react';
 import { supabaseBrowser } from '@/lib/supabaseBrowser';
 import { 
@@ -60,6 +62,9 @@ export default function AdminCoursesPage() {
     price: 0,
     image_url: '',
     is_published: false,
+    live_at: '',
+    zoom_link: '',
+    certification_type: 'clickagro' as 'clickagro' | 'clickagro_unlz',
     lessons: [
       { id: '', title: '1. Introducción al Programa', video_url: '' }
     ] as CourseLessonInput[],
@@ -191,6 +196,9 @@ export default function AdminCoursesPage() {
       price: 25000,
       image_url: '',
       is_published: true,
+      live_at: '',
+      zoom_link: '',
+      certification_type: 'clickagro',
       lessons: [
         { id: '', title: '1. Introducción al Programa', video_url: '' },
       ],
@@ -208,6 +216,9 @@ export default function AdminCoursesPage() {
       price: course.price,
       image_url: course.cover_image || course.image_url || '',
       is_published: course.is_published,
+      live_at: course.live_at ? course.live_at.slice(0, 16) : '',
+      zoom_link: course.zoom_link || '',
+      certification_type: (course.certification_type === 'clickagro_unlz' ? 'clickagro_unlz' : 'clickagro') as 'clickagro' | 'clickagro_unlz',
       lessons: [
         { id: '', title: '1. Introducción al Programa', video_url: '' },
       ],
@@ -457,6 +468,20 @@ export default function AdminCoursesPage() {
                   <p className="text-[11px] text-zinc-400 mt-2 font-mono">
                     slug: /{course.slug}
                   </p>
+
+                  <div className="mt-2.5">
+                    {course.certification_type === 'clickagro_unlz' ? (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                        <GraduationCap className="w-3.5 h-3.5 text-blue-600" />
+                        <span>ClickAgro + UNLZ</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                        <Award className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>ClickAgro</span>
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {/* Botonera de Gestión */}
@@ -638,6 +663,110 @@ export default function AdminCoursesPage() {
                 />
               </div>
 
+              {/* Tipo de Certificación Oficial */}
+              <div className="p-4 sm:p-5 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-3">
+                <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-2.5">
+                  <div className="flex items-center gap-2">
+                    <Award className="w-4 h-4 text-agro-600 dark:text-agro-400" />
+                    <h4 className="font-bold text-zinc-900 dark:text-zinc-100 text-xs sm:text-sm">
+                      Tipo de Certificación Emitida al Finalizar el Curso *
+                    </h4>
+                  </div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-agro-600 dark:text-agro-400 bg-agro-100 dark:bg-agro-950 px-2 py-0.5 rounded-full">
+                    Diploma Oficial
+                  </span>
+                </div>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  Elige la entidad académica acreditante. El certificado PDF se generará automáticamente con el o los logos oficiales correspondientes.
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  {/* Opción 1: Academia ClickAgro + UNLZ */}
+                  <div
+                    onClick={() => setCourseForm({ ...courseForm, certification_type: 'clickagro_unlz' })}
+                    className={`cursor-pointer p-3.5 rounded-xl border transition-all flex flex-col justify-between ${
+                      courseForm.certification_type === 'clickagro_unlz'
+                        ? 'border-blue-500 bg-blue-50/70 dark:bg-blue-950/30 ring-2 ring-blue-500/30'
+                        : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-zinc-300 dark:hover:border-zinc-700'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-lg bg-blue-700 text-white flex items-center justify-center font-black text-xs shrink-0 shadow-xs">
+                          UNLZ
+                        </div>
+                        <div>
+                          <p className="font-bold text-xs text-zinc-900 dark:text-zinc-100">
+                            1) Academia ClickAgro + UNLZ
+                          </p>
+                          <p className="text-[10px] text-blue-600 dark:text-blue-400 font-semibold">
+                            Universidad Nacional de Lomas de Zamora
+                          </p>
+                        </div>
+                      </div>
+                      <input
+                        type="radio"
+                        name="certification_type"
+                        value="clickagro_unlz"
+                        checked={courseForm.certification_type === 'clickagro_unlz'}
+                        onChange={() => setCourseForm({ ...courseForm, certification_type: 'clickagro_unlz' })}
+                        className="text-blue-600 focus:ring-blue-500 mt-1 cursor-pointer"
+                      />
+                    </div>
+                    <div className="mt-2.5 pt-2 border-t border-zinc-100 dark:border-zinc-800/60">
+                      <p className="text-[11px] text-zinc-600 dark:text-zinc-300">
+                        • Doble aval institucional oficial
+                      </p>
+                      <p className="text-[10px] text-zinc-400 mt-0.5">
+                        El certificado llevará ambos logos: <strong className="text-zinc-700 dark:text-zinc-200">Academia Click Agro</strong> y <strong className="text-blue-600 dark:text-blue-400">UNLZ (Facultad de Ciencias Agrarias)</strong>.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Opción 2: Solo Academia ClickAgro */}
+                  <div
+                    onClick={() => setCourseForm({ ...courseForm, certification_type: 'clickagro' })}
+                    className={`cursor-pointer p-3.5 rounded-xl border transition-all flex flex-col justify-between ${
+                      courseForm.certification_type === 'clickagro'
+                        ? 'border-agro-500 bg-agro-50/70 dark:bg-agro-950/30 ring-2 ring-agro-500/30'
+                        : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-zinc-300 dark:hover:border-zinc-700'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-lg bg-agro-500 text-white flex items-center justify-center shrink-0 shadow-xs">
+                          <Award className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <p className="font-bold text-xs text-zinc-900 dark:text-zinc-100">
+                            2) Solo Academia ClickAgro
+                          </p>
+                          <p className="text-[10px] text-agro-600 dark:text-agro-400 font-semibold">
+                            Centro de Formación y Tecnología Agropecuaria
+                          </p>
+                        </div>
+                      </div>
+                      <input
+                        type="radio"
+                        name="certification_type"
+                        value="clickagro"
+                        checked={courseForm.certification_type === 'clickagro'}
+                        onChange={() => setCourseForm({ ...courseForm, certification_type: 'clickagro' })}
+                        className="text-agro-600 focus:ring-agro-500 mt-1 cursor-pointer"
+                      />
+                    </div>
+                    <div className="mt-2.5 pt-2 border-t border-zinc-100 dark:border-zinc-800/60">
+                      <p className="text-[11px] text-zinc-600 dark:text-zinc-300">
+                        • Certificación técnica especializada
+                      </p>
+                      <p className="text-[10px] text-zinc-400 mt-0.5">
+                        El certificado llevará exclusivamente el logo y firma de <strong className="text-agro-600 dark:text-agro-400">Academia Click Agro</strong>.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               {/* Sección Contenido de Clases en Video (Múltiples clases de YouTube) */}
               <div className="p-4 sm:p-5 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-200 dark:border-zinc-800 pb-3">
@@ -797,8 +926,8 @@ export default function AdminCoursesPage() {
                         <YouTubeVideoInput
                           value={lesson.video_url}
                           onChange={(val) => handleUpdateLesson(idx, 'video_url', val)}
-                          label={`Video de YouTube de la Clase #${idx + 1}`}
-                          placeholder="https://www.youtube.com/watch?v=... o https://youtu.be/..."
+                          label={`Video de la Clase #${idx + 1} (YouTube o Zoom grabado)`}
+                          placeholder="https://www.youtube.com/watch?v=... o https://zoom.us/rec/share/..."
                         />
                       </div>
                     </div>
@@ -841,6 +970,72 @@ export default function AdminCoursesPage() {
                   onChange={setCourseResources}
                   folder="materials"
                 />
+              </div>
+
+              {/* Clase Virtual en Vivo */}
+              <div className="p-4 sm:p-5 rounded-2xl bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800/50 space-y-4">
+                <div className="flex items-center gap-2 border-b border-blue-200 dark:border-blue-800/50 pb-3">
+                  <span className="w-2.5 h-2.5 rounded-full bg-blue-500 inline-block animate-pulse" />
+                  <h4 className="font-bold text-zinc-900 dark:text-zinc-100 text-sm sm:text-base">
+                    Clase Virtual en vivo:
+                  </h4>
+                  <span className="text-[10px] font-bold bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 px-2 py-0.5 rounded-full uppercase">
+                    Opcional
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {/* Fecha y Hora */}
+                  <div>
+                    <label className="font-semibold text-zinc-700 dark:text-zinc-300 block mb-1 flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 text-blue-500" />
+                      Fecha y Hora de la Clase
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={courseForm.live_at}
+                      onChange={(e) => setCourseForm({ ...courseForm, live_at: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-blue-200 dark:border-blue-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                    {courseForm.live_at && (
+                      <p className="text-[11px] text-blue-600 dark:text-blue-400 mt-1">
+                        📅 {new Date(courseForm.live_at).toLocaleString('es-AR', {
+                          weekday: 'long', day: '2-digit', month: 'long',
+                          year: 'numeric', hour: '2-digit', minute: '2-digit'
+                        })}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Link de Zoom */}
+                  <div>
+                    <label className="font-semibold text-zinc-700 dark:text-zinc-300 block mb-1 flex items-center gap-1.5">
+                      <Link2 className="w-3.5 h-3.5 text-blue-500" />
+                      Link de Zoom:
+                    </label>
+                    <input
+                      type="url"
+                      value={courseForm.zoom_link}
+                      onChange={(e) => setCourseForm({ ...courseForm, zoom_link: e.target.value })}
+                      placeholder="https://zoom.us/j/123456789?pwd=..."
+                      className="w-full px-3 py-2 rounded-xl border border-blue-200 dark:border-blue-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                    {courseForm.zoom_link && (
+                      <a
+                        href={courseForm.zoom_link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[11px] text-blue-600 dark:text-blue-400 mt-1 inline-flex items-center gap-1 hover:underline"
+                      >
+                        <Link2 className="w-3 h-3" /> Verificar enlace
+                      </a>
+                    )}
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  Si configurás fecha/hora y link de Zoom, los alumnos inscriptos verán la información de la clase en vivo en su panel.
+                </p>
               </div>
 
               {/* Publicación */}
