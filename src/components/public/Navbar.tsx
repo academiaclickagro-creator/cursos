@@ -79,12 +79,6 @@ export const Navbar: React.FC = () => {
             >
               Preguntas Frecuentes
             </Link>
-            <Link
-              href="/validar"
-              className="text-sm font-semibold text-zinc-700 dark:text-zinc-300 hover:text-agro-600 dark:hover:text-agro-400 transition-colors"
-            >
-              Validar Certificado
-            </Link>
           </nav>
 
           {/* Acciones de Usuario (Escritorio) */}
@@ -161,13 +155,6 @@ export const Navbar: React.FC = () => {
             className="block text-sm font-bold text-zinc-800 dark:text-zinc-200 py-1"
           >
             Preguntas Frecuentes
-          </Link>
-          <Link
-            href="/validar"
-            onClick={() => setIsOpen(false)}
-            className="block text-sm font-bold text-zinc-800 dark:text-zinc-200 py-1 text-agro-600 dark:text-agro-400"
-          >
-            Validar Certificado Oficial
           </Link>
 
           <div className="pt-4 border-t border-zinc-100 dark:border-zinc-800 flex flex-col gap-3">

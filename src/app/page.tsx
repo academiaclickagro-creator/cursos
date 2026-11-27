@@ -160,7 +160,7 @@ export default function HomePage() {
     },
     {
       q: '¿Cómo se emiten y verifican los certificados oficiales?',
-      a: 'Al completar el 100% de las lecciones del curso, se genera automáticamente tu Certificado Oficial en formato PDF de alta resolución. Cada diploma cuenta con un código alfanumérico único y un código QR que permite a contratistas, acopios y empleadores validar su autenticidad pública desde nuestra web (/validar).',
+      a: 'Al completar el 100% de las lecciones del curso, se genera automáticamente tu Certificado Oficial en formato PDF de alta resolución. Cada diploma cuenta con un código alfanumérico único y un código QR que permite a contratistas, acopios y empleadores validar su autenticidad pública de forma inmediata.',
     },
     {
       q: '¿Puedo hacer consultas sobre los lotes y cultivos de mi propio campo?',

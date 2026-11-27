@@ -129,9 +129,6 @@ export const Footer: React.FC = () => {
           <div className="flex gap-6">
             <span className="hover:text-zinc-300 cursor-pointer">Términos del Servicio</span>
             <span className="hover:text-zinc-300 cursor-pointer">Política de Privacidad</span>
-            <Link href="/validar" className="text-agro-400 hover:text-agro-300 font-semibold transition-colors">
-              Validar Certificado Oficial
-            </Link>
           </div>
         </div>
       </div>
