@@ -27,7 +27,8 @@ import {
   BookOpen,
   MapPin,
   Flame,
-  BadgeCheck
+  BadgeCheck,
+  CreditCard
 } from 'lucide-react';
 import { Navbar } from '@/components/public/Navbar';
 import { Footer } from '@/components/public/Footer';
@@ -538,7 +539,7 @@ export default function HomePage() {
 
                   {/* Footer con Precio y Botón CTA */}
                   <div className="p-6 sm:p-7 pt-0">
-                    <div className="flex items-baseline justify-between mb-4">
+                    <div className="flex items-baseline justify-between mb-3">
                       <div>
                         <span className="text-[10px] uppercase text-zinc-400 block font-bold tracking-wider">Inversión Final</span>
                         <div className="flex items-baseline gap-1">
@@ -549,8 +550,31 @@ export default function HomePage() {
                         </div>
                       </div>
                       <span className="text-[11px] font-semibold text-agro-600 dark:text-agro-400 bg-agro-50 dark:bg-agro-950/40 px-2.5 py-1 rounded-lg border border-agro-200 dark:border-agro-800">
-                        Pago único
+                        O en cuotas
                       </span>
+                    </div>
+
+                    {/* Bloque Mercado Pago & Financiación en cuotas */}
+                    <div className="mb-4 p-3 rounded-2xl bg-sky-50/80 dark:bg-sky-950/30 border border-sky-200/80 dark:border-sky-900/50 space-y-2">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-xs font-bold text-sky-900 dark:text-sky-300 flex items-center gap-1.5">
+                          <CreditCard className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+                          ¡Pagá en cuotas con Mercado Pago!
+                        </span>
+                        <span className="text-[10px] font-bold text-sky-700 dark:text-sky-300 bg-sky-100 dark:bg-sky-900/60 px-2 py-0.5 rounded-md shrink-0">
+                          Tarjetas y efectivo
+                        </span>
+                      </div>
+                      <div className="bg-white rounded-xl p-1.5 flex items-center justify-center border border-sky-100 dark:border-zinc-800 shadow-sm">
+                        <img
+                          src="/mercadopago-cuotas.png"
+                          alt="Mercado Pago - Pagá el curso en cuotas con tarjeta"
+                          className="h-9 w-auto object-contain"
+                        />
+                      </div>
+                      <p className="text-[11px] text-zinc-600 dark:text-zinc-300 text-center leading-snug">
+                        Podés financiar el curso en cuotas con todas las tarjetas a través de Mercado Pago al inscribirte.
+                      </p>
                     </div>
 
                     <Link
@@ -624,7 +648,7 @@ export default function HomePage() {
 
                   {/* Footer con Precio y Botón CTA */}
                   <div className="p-6 sm:p-7 pt-0">
-                    <div className="flex items-baseline justify-between mb-4">
+                    <div className="flex items-baseline justify-between mb-3">
                       <div>
                         <span className="text-[10px] uppercase text-zinc-400 block font-bold tracking-wider">Inversión Paquete</span>
                         <div className="flex items-baseline gap-1">
@@ -635,8 +659,31 @@ export default function HomePage() {
                         </div>
                       </div>
                       <span className="text-[11px] font-bold text-zinc-950 bg-amber-400 px-2.5 py-1 rounded-lg">
-                        Acceso Total
+                        O en cuotas
                       </span>
+                    </div>
+
+                    {/* Bloque Mercado Pago & Financiación en cuotas */}
+                    <div className="mb-4 p-3 rounded-2xl bg-zinc-950/80 border border-amber-400/30 space-y-2">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-xs font-bold text-amber-400 flex items-center gap-1.5">
+                          <CreditCard className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                          ¡Pagá en cuotas con Mercado Pago!
+                        </span>
+                        <span className="text-[10px] font-bold text-zinc-950 bg-amber-400 px-2 py-0.5 rounded-md shrink-0">
+                          Tarjetas y efectivo
+                        </span>
+                      </div>
+                      <div className="bg-white rounded-xl p-1.5 flex items-center justify-center border border-amber-400/20 shadow-sm">
+                        <img
+                          src="/mercadopago-cuotas.png"
+                          alt="Mercado Pago - Pagá el combo en cuotas con tarjeta"
+                          className="h-9 w-auto object-contain"
+                        />
+                      </div>
+                      <p className="text-[11px] text-zinc-300 text-center leading-snug">
+                        Podés financiar el combo completo en cuotas con todas las tarjetas a través de Mercado Pago.
+                      </p>
                     </div>
 
                     <Link

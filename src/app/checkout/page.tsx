@@ -485,6 +485,29 @@ function CheckoutContent() {
                 </div>
               </div>
 
+              {/* Opciones de cuotas Mercado Pago */}
+              <div className="p-3.5 rounded-2xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-900/50 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-sky-900 dark:text-sky-300 flex items-center gap-1.5">
+                    <CreditCard className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                    ¡Pagá en cuotas con Mercado Pago!
+                  </span>
+                  <span className="text-[10px] font-bold text-sky-700 dark:text-sky-300 bg-sky-100 dark:bg-sky-900/60 px-2 py-0.5 rounded-full">
+                    Todas las tarjetas
+                  </span>
+                </div>
+                <div className="bg-white rounded-xl p-2 flex items-center justify-center border border-sky-100 dark:border-zinc-800 shadow-sm">
+                  <img
+                    src="/mercadopago-cuotas.png"
+                    alt="Mercado Pago - Pagá en cuotas con tarjeta"
+                    className="h-10 w-auto object-contain"
+                  />
+                </div>
+                <p className="text-[11px] text-zinc-600 dark:text-zinc-300 text-center leading-snug">
+                  Elegí pagar el curso en cuotas con tu tarjeta preferida directamente en la pantalla de Mercado Pago.
+                </p>
+              </div>
+
               {/* Mensaje de error general */}
               {errorMsg && (
                 <div className="p-3 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 text-xs rounded-xl flex items-center gap-2">
