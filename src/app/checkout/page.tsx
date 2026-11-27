@@ -485,27 +485,24 @@ function CheckoutContent() {
                 </div>
               </div>
 
-              {/* Opciones de cuotas Mercado Pago */}
-              <div className="p-3.5 rounded-2xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-900/50 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-sky-900 dark:text-sky-300 flex items-center gap-1.5">
-                    <CreditCard className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-                    ¡Pagá en cuotas con Mercado Pago!
-                  </span>
-                  <span className="text-[10px] font-bold text-sky-700 dark:text-sky-300 bg-sky-100 dark:bg-sky-900/60 px-2 py-0.5 rounded-full">
-                    Todas las tarjetas
-                  </span>
+              {/* Cintillo compacto de cuotas con Mercado Pago */}
+              <div className="px-3.5 py-2.5 rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200/80 dark:border-zinc-700/60 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-900 dark:text-white">
+                    <CreditCard className="w-4 h-4 text-agro-600 dark:text-agro-400 shrink-0" />
+                    <span>¡Pagá en cuotas con Mercado Pago!</span>
+                  </div>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Elegí tus cuotas con tarjeta de crédito o débito al abonar
+                  </p>
                 </div>
-                <div className="bg-white rounded-xl p-2 flex items-center justify-center border border-sky-100 dark:border-zinc-800 shadow-sm">
+                <div className="bg-white rounded-lg px-2 py-1 shrink-0 border border-zinc-200/80 shadow-2xs">
                   <img
                     src="/mercadopago-cuotas.png"
-                    alt="Mercado Pago - Pagá en cuotas con tarjeta"
-                    className="h-10 w-auto object-contain"
+                    alt="Mercado Pago"
+                    className="h-7 w-auto object-contain"
                   />
                 </div>
-                <p className="text-[11px] text-zinc-600 dark:text-zinc-300 text-center leading-snug">
-                  Elegí pagar el curso en cuotas con tu tarjeta preferida directamente en la pantalla de Mercado Pago.
-                </p>
               </div>
 
               {/* Mensaje de error general */}
