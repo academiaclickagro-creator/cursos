@@ -539,19 +539,14 @@ export default function HomePage() {
 
                   {/* Footer con Precio y Botón CTA */}
                   <div className="p-6 sm:p-7 pt-0">
-                    <div className="flex items-baseline justify-between mb-3">
-                      <div>
-                        <span className="text-[10px] uppercase text-zinc-400 block font-bold tracking-wider">Inversión Final</span>
-                        <div className="flex items-baseline gap-1">
-                          <span className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-white tracking-tight">
-                            ${Number(course.price).toLocaleString('es-AR')}
-                          </span>
-                          <span className="text-xs text-zinc-400 font-bold">ARS</span>
-                        </div>
+                    <div className="text-center mb-3">
+                      <span className="text-[10px] uppercase text-zinc-400 block font-bold tracking-wider">Inversión Final</span>
+                      <div className="flex items-baseline justify-center gap-1">
+                        <span className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-white tracking-tight">
+                          ${Number(course.price).toLocaleString('es-AR')}
+                        </span>
+                        <span className="text-xs text-zinc-400 font-bold">ARS</span>
                       </div>
-                      <span className="text-[11px] font-semibold text-agro-600 dark:text-agro-400 bg-agro-50 dark:bg-agro-950/40 px-2.5 py-1 rounded-lg border border-agro-200 dark:border-agro-800">
-                        O en cuotas
-                      </span>
                     </div>
 
                     {/* Cintillo compacto de cuotas con Mercado Pago */}
@@ -645,19 +640,14 @@ export default function HomePage() {
 
                   {/* Footer con Precio y Botón CTA */}
                   <div className="p-6 sm:p-7 pt-0">
-                    <div className="flex items-baseline justify-between mb-3">
-                      <div>
-                        <span className="text-[10px] uppercase text-zinc-400 block font-bold tracking-wider">Inversión Paquete</span>
-                        <div className="flex items-baseline gap-1">
-                          <span className="text-3xl font-black text-amber-400 tracking-tight">
-                            ${Number(combo.price).toLocaleString('es-AR')}
-                          </span>
-                          <span className="text-xs text-zinc-400 font-bold">ARS</span>
-                        </div>
+                    <div className="text-center mb-3">
+                      <span className="text-[10px] uppercase text-zinc-400 block font-bold tracking-wider">Inversión Paquete</span>
+                      <div className="flex items-baseline justify-center gap-1">
+                        <span className="text-3xl font-black text-amber-400 tracking-tight">
+                          ${Number(combo.price).toLocaleString('es-AR')}
+                        </span>
+                        <span className="text-xs text-zinc-400 font-bold">ARS</span>
                       </div>
-                      <span className="text-[11px] font-bold text-zinc-950 bg-amber-400 px-2.5 py-1 rounded-lg">
-                        O en cuotas
-                      </span>
                     </div>
 
                     {/* Cintillo compacto de cuotas con Mercado Pago */}
