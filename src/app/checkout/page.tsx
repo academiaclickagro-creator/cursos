@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import Link from 'next/image';
 import Image from 'next/image';
 import { 
   ShieldCheck, 
@@ -26,6 +25,9 @@ function CheckoutContent() {
 
   const [item, setItem] = useState<any>(null);
   const [isCombo, setIsCombo] = useState(false);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [canSimulate, setCanSimulate] = useState(process.env.NODE_ENV !== 'production');
+  const [isSimulating, setIsSimulating] = useState(false);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [phone, setPhone] = useState('');
@@ -47,20 +49,30 @@ function CheckoutContent() {
         const { data: authData } = await supabaseBrowser.auth.getUser();
         const currentUser = authData?.user;
         if (currentUser) {
+          setCurrentUserId(currentUser.id);
           if (currentUser.email) setEmail(currentUser.email);
           const meta = currentUser.user_metadata || {};
           if (meta.first_name) setFirstName(meta.first_name);
           if (meta.last_name) setLastName(meta.last_name);
           if (meta.phone) setPhone(meta.phone);
 
+          const { data: prof } = await supabaseBrowser
+            .from('profiles')
+            .select('full_name, role')
+            .eq('id', currentUser.id)
+            .maybeSingle();
+
+          const isAdminAccount =
+            prof?.role === 'admin' ||
+            meta.role === 'admin' ||
+            currentUser.email?.toLowerCase() === 'academiaclickagro@gmail.com';
+          if (isAdminAccount) {
+            setCanSimulate(true);
+          }
+
           let nameToSplit = meta.full_name;
-          if (!nameToSplit) {
-            const { data: prof } = await supabaseBrowser
-              .from('profiles')
-              .select('full_name')
-              .eq('id', currentUser.id)
-              .maybeSingle();
-            if (prof?.full_name) nameToSplit = prof.full_name;
+          if (!nameToSplit && prof?.full_name) {
+            nameToSplit = prof.full_name;
           }
 
           if ((!meta.first_name || !meta.last_name) && nameToSplit) {
@@ -178,59 +190,118 @@ function CheckoutContent() {
     }
   };
 
-  // 4. Iniciar Checkout y Simular Pago Exitoso con Mercado Pago
-  const handleProceedToPayment = async () => {
+  const validateBuyerForm = (): boolean => {
     if (!firstName.trim()) {
       setErrorMsg('Por favor, ingresa el nombre del alumno.');
-      return;
+      return false;
     }
 
     if (!lastName.trim()) {
       setErrorMsg('Por favor, ingresa el apellido del alumno.');
-      return;
+      return false;
     }
 
     if (!phone.trim() || phone.trim().replace(/\D/g, '').length < 6) {
       setErrorMsg('Por favor, ingresa un número de teléfono o WhatsApp válido.');
-      return;
+      return false;
     }
 
     if (!email || !email.includes('@')) {
       setErrorMsg('Ingresa un correo electrónico válido para recibir tu acceso al curso.');
-      return;
+      return false;
     }
+
+    return true;
+  };
+
+  const buildCheckoutPayload = () => {
+    const fullName = `${firstName.trim()} ${lastName.trim()}`;
+    return {
+      user_id: currentUserId,
+      course_id: isCombo ? null : item?.id,
+      combo_id: isCombo ? item?.id : null,
+      coupon_code: appliedCoupon ? appliedCoupon.code : null,
+      first_name: firstName.trim(),
+      last_name: lastName.trim(),
+      full_name: fullName,
+      phone: phone.trim(),
+      user_email: email.trim().toLowerCase(),
+    };
+  };
+
+  const getAuthHeaders = async (): Promise<Record<string, string>> => {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    try {
+      const { data: sessionData } = await supabaseBrowser.auth.getSession();
+      const accessToken = sessionData?.session?.access_token;
+      if (accessToken) {
+        headers.Authorization = `Bearer ${accessToken}`;
+      }
+    } catch {
+      // Continuar sin token si no hay sesión
+    }
+    return headers;
+  };
+
+  // 4. Iniciar Checkout Real con Mercado Pago (Preferencia Checkout Pro)
+  const handleProceedToPayment = async () => {
+    if (!validateBuyerForm()) return;
 
     setIsSubmitting(true);
     setErrorMsg(null);
 
-    const fullName = `${firstName.trim()} ${lastName.trim()}`;
+    try {
+      const payload = buildCheckoutPayload();
+      const headers = await getAuthHeaders();
+
+      const response = await fetch('/api/checkout/preference', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Ocurrió un error al iniciar el pago en Mercado Pago.');
+      }
+
+      const redirectUrl = data.checkout_url || data.init_point || data.sandbox_init_point;
+      if (!redirectUrl) {
+        throw new Error('Mercado Pago no devolvió un enlace de pago válido.');
+      }
+
+      window.location.href = redirectUrl;
+    } catch (err: any) {
+      console.error(err);
+      setErrorMsg(err?.message || 'Ocurrió un error al procesar la sesión de pago.');
+      setIsSubmitting(false);
+    }
+  };
+
+  // 5. Simulación de pago restringida a desarrollo o administradores autenticados
+  const handleSimulatePayment = async () => {
+    if (!validateBuyerForm()) return;
+
+    setIsSimulating(true);
+    setErrorMsg(null);
 
     try {
-      const payload = {
-        course_id: isCombo ? null : item?.id,
-        combo_id: isCombo ? item?.id : null,
-        coupon_code: appliedCoupon ? appliedCoupon.code : null,
-        first_name: firstName.trim(),
-        last_name: lastName.trim(),
-        full_name: fullName,
-        phone: phone.trim(),
-        user_email: email.trim().toLowerCase(),
-      };
+      const payload = buildCheckoutPayload();
+      const headers = await getAuthHeaders();
 
-      // Simular que el pago se realizó correctamente en Mercado Pago y acreditar matrícula
       const response = await fetch('/api/checkout/simulate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(payload),
       });
 
       const data = await response.json();
 
       if (!response.ok || !data.success) {
-        throw new Error(data.error || 'Ocurrió un error al procesar el pago.');
+        throw new Error(data.error || 'Ocurrió un error al simular el pago.');
       }
 
-      // Si el servidor devolvió contraseña temporal, iniciar sesión automáticamente en el navegador
       if (data.temp_password) {
         try {
           await supabaseBrowser.auth.signInWithPassword({
@@ -242,12 +313,11 @@ function CheckoutContent() {
         }
       }
 
-      // Redirigir a la pantalla de éxito con el curso acreditado
       window.location.href = data.redirect_url;
     } catch (err: any) {
       console.error(err);
-      setErrorMsg(err?.message || 'Ocurrió un error al procesar la sesión de pago.');
-      setIsSubmitting(false);
+      setErrorMsg(err?.message || 'Ocurrió un error al simular el pago.');
+      setIsSimulating(false);
     }
   };
 
@@ -516,13 +586,13 @@ function CheckoutContent() {
               {/* Botón de Pago Principal */}
               <button
                 onClick={handleProceedToPayment}
-                disabled={isSubmitting}
+                disabled={isSubmitting || isSimulating}
                 className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-4 rounded-xl bg-agro-500 hover:bg-agro-600 text-white font-bold text-sm sm:text-base shadow-lg shadow-agro-500/25 hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed uppercase tracking-wide"
               >
                 {isSubmitting ? (
                   <>
                     <Loader2 className="w-5 h-5 animate-spin" />
-                    <span>Acreditando pago y habilitando acceso...</span>
+                    <span>Redirigiendo a Mercado Pago...</span>
                   </>
                 ) : (
                   <>
@@ -532,15 +602,29 @@ function CheckoutContent() {
                 )}
               </button>
 
-              <div className="p-3 rounded-xl bg-agro-50 dark:bg-agro-950/30 border border-agro-200 dark:border-agro-900/50 text-center space-y-1">
-                <p className="text-xs font-bold text-agro-700 dark:text-agro-300 flex items-center justify-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  Simulación de Pruebas Activa
-                </p>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  Al presionar se simula el pago de Mercado Pago acreditado con éxito y se habilita el acceso instantáneo a tu curso.
-                </p>
-              </div>
+              {canSimulate && (
+                <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-900/50 text-center space-y-2">
+                  <p className="text-[11px] font-bold text-amber-800 dark:text-amber-300 flex items-center justify-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    Herramienta de Prueba (Solo Admin / Desarrollo)
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleSimulatePayment}
+                    disabled={isSubmitting || isSimulating}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-zinc-900 dark:bg-zinc-800 hover:bg-zinc-800 dark:hover:bg-zinc-700 text-white text-xs font-bold transition-colors disabled:opacity-50"
+                  >
+                    {isSimulating ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Simulando acreditación...</span>
+                      </>
+                    ) : (
+                      <span>Simular pago aprobado</span>
+                    )}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 

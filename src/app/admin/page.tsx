@@ -17,6 +17,40 @@ import {
 } from 'lucide-react';
 import { supabaseBrowser } from '@/lib/supabaseBrowser';
 
+const ARGENTINA_TZ = 'America/Argentina/Buenos_Aires';
+
+function parseUtcDate(value?: string | null): Date | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  // Si el timestamp viene sin zona horaria explícita, asumir UTC (estándar PostgreSQL/Supabase)
+  const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed);
+  const normalized = hasTz ? trimmed : `${trimmed.replace(' ', 'T')}Z`;
+  const parsed = new Date(normalized);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function formatArgentinaDateTime(value?: string | null): string {
+  const date = parseUtcDate(value);
+  if (!date) return 'Fecha no disponible';
+
+  const datePart = new Intl.DateTimeFormat('es-AR', {
+    timeZone: ARGENTINA_TZ,
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(date);
+
+  const timePart = new Intl.DateTimeFormat('es-AR', {
+    timeZone: ARGENTINA_TZ,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(date);
+
+  return `${datePart} · ${timePart} hs (GMT-3)`;
+}
+
 export default function AdminDashboardPage() {
   const [metrics, setMetrics] = useState({
     totalRevenue: 0,
@@ -203,7 +237,7 @@ export default function AdminDashboardPage() {
               <CreditCard className="w-4 h-4 text-agro-500" />
               Últimas Transacciones (Mercado Pago)
             </h3>
-            <span className="text-xs text-zinc-400">IPN Webhooks</span>
+            <span className="text-xs text-zinc-400">Hora Argentina (GMT-3)</span>
           </div>
 
           <div className="space-y-3">
@@ -212,30 +246,49 @@ export default function AdminDashboardPage() {
                 Esperando primeras notificaciones de pago...
               </p>
             ) : (
-              transactions.map((tx) => (
-                <div key={tx.id} className="flex items-center justify-between p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-100 dark:border-zinc-700/40 text-xs">
-                  <div className="min-w-0 pr-3">
-                    <p className="font-semibold text-zinc-800 dark:text-zinc-200 truncate">
-                      {tx.profiles?.full_name || tx.profiles?.email || 'Comprador'}
-                    </p>
-                    <p className="text-[11px] text-zinc-400">
-                      ID Pago: {tx.payment_id || 'N/A'} • {new Date(tx.created_at).toLocaleDateString('es-AR', { hour: '2-digit', minute: '2-digit' })}
-                    </p>
+              transactions.map((tx) => {
+                const productName =
+                  tx.courses?.title ||
+                  (tx.combos ? `Combo: ${tx.combos.title}` : 'Compra de curso');
+
+                const statusBadgeClass =
+                  tx.payment_status === 'approved'
+                    ? 'bg-agro-100 text-agro-700 dark:bg-agro-900/40 dark:text-agro-300'
+                    : tx.payment_status === 'rejected' || tx.payment_status === 'refunded'
+                    ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300'
+                    : 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300';
+
+                return (
+                  <div key={tx.id} className="flex items-start justify-between gap-3 p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-100 dark:border-zinc-700/40 text-xs">
+                    <div className="min-w-0 space-y-1">
+                      <p className="font-semibold text-zinc-800 dark:text-zinc-200 truncate">
+                        {tx.profiles?.full_name || tx.profiles?.email || 'Comprador'}
+                      </p>
+                      <p className="text-[11px] font-medium text-zinc-600 dark:text-zinc-300 truncate">
+                        {productName}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-zinc-400">
+                        <span className="inline-flex items-center gap-1 text-zinc-500 dark:text-zinc-400 font-medium">
+                          <Clock className="w-3 h-3 text-agro-500 shrink-0" />
+                          {formatArgentinaDateTime(tx.created_at)}
+                        </span>
+                        <span className="text-zinc-300 dark:text-zinc-600">•</span>
+                        <span className="font-mono text-[10px]">
+                          ID Pago: {tx.payment_id || 'N/A'}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className="font-bold text-zinc-900 dark:text-zinc-100 block">
+                        ${Number(tx.amount_paid).toLocaleString('es-AR')}
+                      </span>
+                      <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase mt-0.5 ${statusBadgeClass}`}>
+                        {tx.payment_status}
+                      </span>
+                    </div>
                   </div>
-                  <div className="text-right shrink-0">
-                    <span className="font-bold text-zinc-900 dark:text-zinc-100 block">
-                      ${Number(tx.amount_paid).toLocaleString('es-AR')}
-                    </span>
-                    <span className={`inline-block px-1.5 py-0.2 rounded text-[10px] font-bold uppercase ${
-                      tx.payment_status === 'approved' 
-                        ? 'bg-agro-100 text-agro-700 dark:bg-agro-900/40 dark:text-agro-300' 
-                        : 'bg-amber-100 text-amber-700'
-                    }`}>
-                      {tx.payment_status}
-                    </span>
-                  </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
@@ -314,8 +367,8 @@ export default function AdminDashboardPage() {
                         <span className="text-zinc-400 italic">Sin cursos activos</span>
                       )}
                     </td>
-                    <td className="px-4 py-3.5 text-zinc-400">
-                      {new Date(st.created_at).toLocaleDateString('es-AR')}
+                    <td className="px-4 py-3.5 text-zinc-400 whitespace-nowrap">
+                      {formatArgentinaDateTime(st.created_at)}
                     </td>
                   </tr>
                 ))

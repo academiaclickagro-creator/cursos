@@ -52,7 +52,7 @@ const SCHEMA_SPEC = {
     'id', 'email', 'full_name', 'avatar_url', 'role', 'created_at', 'updated_at'
   ],
   courses: [
-    'id', 'title', 'slug', 'description', 'price', 'cover_image', 'is_published', 'created_at', 'updated_at'
+    'id', 'title', 'slug', 'description', 'price', 'cover_image', 'is_published', 'live_at', 'zoom_link', 'certification_type', 'created_at', 'updated_at'
   ],
   modules: [
     'id', 'course_id', 'title', 'position', 'created_at'
@@ -86,6 +86,9 @@ const SCHEMA_SPEC = {
   ],
   site_settings: [
     'id', 'key', 'value', 'description', 'updated_at'
+  ],
+  course_access_tracking: [
+    'id', 'user_id', 'course_id', 'first_accessed_at', 'expires_at', 'created_at'
   ],
 };
 
@@ -136,16 +139,16 @@ const APP_SECTIONS = [
     type: 'Aula Virtual',
     path: '/dashboard',
     file: 'src/app/dashboard/page.tsx',
-    description: 'Cursos inscritos con barra de progreso general en tiempo real',
-    requiredTables: ['profiles', 'enrollments', 'courses', 'combos', 'combo_courses', 'lesson_progress', 'lessons'],
+    description: 'Cursos inscritos con barra de progreso general y vigencia de 4 meses',
+    requiredTables: ['profiles', 'enrollments', 'courses', 'combos', 'combo_courses', 'lesson_progress', 'lessons', 'course_access_tracking'],
   },
   {
     name: 'Aula de Clases (Reproductor y Foro)',
     type: 'Aula Virtual',
     path: '/dashboard/cursos/[slug]',
     file: 'src/app/dashboard/cursos/[slug]/page.tsx',
-    description: 'Visualizador de videos YouTube protegidos, temario, progreso y consultas',
-    requiredTables: ['courses', 'lessons', 'lesson_progress', 'profiles', 'comments', 'certificates'],
+    description: 'Visualizador de videos protegidos, clase en vivo Zoom, vigencia 4 meses, materiales y consultas',
+    requiredTables: ['courses', 'lessons', 'lesson_resources', 'lesson_progress', 'profiles', 'comments', 'certificates', 'course_access_tracking'],
   },
   {
     name: 'Perfil y Diplomas del Estudiante',
@@ -168,8 +171,8 @@ const APP_SECTIONS = [
     type: 'Administración',
     path: '/admin/cursos',
     file: 'src/app/admin/cursos/page.tsx',
-    description: 'Creación/edición de cursos, combos y primeras lecciones',
-    requiredTables: ['courses', 'combos', 'combo_courses', 'lessons'],
+    description: 'Creación/edición de cursos, combos, clases en video, Zoom, certificación UNLZ y recursos',
+    requiredTables: ['courses', 'combos', 'combo_courses', 'lessons', 'lesson_resources'],
   },
   {
     name: 'Administración de Cupones',
@@ -244,11 +247,35 @@ const APP_SECTIONS = [
     requiredTables: ['site_settings'],
   },
   {
+    name: 'API: Vigencia de Cursos (4 Meses)',
+    type: 'API Endpoint',
+    path: '/api/courses/validity',
+    file: 'src/app/api/courses/validity/route.ts',
+    description: 'Registra primer acceso a clase y calcula expiración a 4 meses',
+    requiredTables: ['profiles', 'course_access_tracking'],
+  },
+  {
+    name: 'API: Consultas por Clase',
+    type: 'API Endpoint',
+    path: '/api/comments',
+    file: 'src/app/api/comments/route.ts',
+    description: 'Hilos pregunta/respuesta por lección con alerta docente por Resend',
+    requiredTables: ['comments', 'lessons', 'courses', 'profiles', 'site_settings'],
+  },
+  {
+    name: 'API: Simulación de Checkout (Dev / Admin)',
+    type: 'API Endpoint',
+    path: '/api/checkout/simulate',
+    file: 'src/app/api/checkout/simulate/route.ts',
+    description: 'Simulación de compra habilitada en dev y restringida a admin en producción',
+    requiredTables: ['courses', 'combos', 'combo_courses', 'coupons', 'profiles', 'enrollments'],
+  },
+  {
     name: 'API: Diagnóstico de Estado del Sistema',
     type: 'API Endpoint',
     path: '/api/admin/system-status',
     file: 'src/app/api/admin/system-status/route.ts',
-    description: 'Latencia de BD, estado de Mercado Pago y Resend',
+    description: 'Latencia de BD, estado de Mercado Pago (Sandbox/Live/HMAC) y Resend',
     requiredTables: ['courses', 'site_settings'],
   },
 ];

@@ -1,12 +1,23 @@
 import { NextResponse } from 'next/server';
 import { Preference } from 'mercadopago';
+import type { PreferenceRequest } from 'mercadopago/dist/clients/preference/commonTypes';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
-import { mpClient } from '@/lib/mercadopago';
+import {
+  buildCheckoutBackUrls,
+  buildCompactExternalReference,
+  getAppUrlStatus,
+  getMercadoPagoClient,
+  getMercadoPagoStatus,
+  MercadoPagoConfigError,
+} from '@/lib/mercadopago';
+
+export const dynamic = 'force-dynamic';
 
 interface PreferenceRequestBody {
-  course_id?: string;
-  combo_id?: string;
-  coupon_code?: string;
+  course_id?: string | null;
+  combo_id?: string | null;
+  coupon_code?: string | null;
+  user_id?: string | null;
   user_email: string;
   first_name?: string;
   last_name?: string;
@@ -17,7 +28,17 @@ interface PreferenceRequestBody {
 export async function POST(request: Request) {
   try {
     const body: PreferenceRequestBody = await request.json();
-    const { course_id, combo_id, coupon_code, user_email, first_name, last_name, full_name, phone } = body;
+    const {
+      course_id,
+      combo_id,
+      coupon_code,
+      user_id,
+      user_email,
+      first_name,
+      last_name,
+      full_name,
+      phone,
+    } = body;
 
     // 1. Validaciones iniciales de entrada
     if (!user_email || typeof user_email !== 'string' || !user_email.includes('@')) {
@@ -34,16 +55,83 @@ export async function POST(request: Request) {
       );
     }
 
+    const buyerEmail = user_email.trim().toLowerCase();
+    const cleanFirstName = first_name?.trim() || '';
+    const cleanLastName = last_name?.trim() || '';
+    const buyerName =
+      full_name?.trim() ||
+      [cleanFirstName, cleanLastName].filter(Boolean).join(' ') ||
+      buyerEmail.split('@')[0];
+    const buyerPhone = phone?.trim() || null;
+
+    // 2. Verificar configuración activa de Mercado Pago antes de continuar
+    let mpClient;
+    try {
+      mpClient = getMercadoPagoClient();
+    } catch (configErr) {
+      if (configErr instanceof MercadoPagoConfigError) {
+        console.error('[CHECKOUT_PREFERENCE_CONFIG_ERROR]', configErr.message);
+        return NextResponse.json(
+          {
+            error:
+              'La pasarela de Mercado Pago todavía no está configurada en el servidor. Cargá un MP_ACCESS_TOKEN válido para habilitar los pagos.',
+            code: configErr.code,
+          },
+          { status: 503 }
+        );
+      }
+      throw configErr;
+    }
+
+    const mpStatus = getMercadoPagoStatus();
+
+    // 3. Resolver user_id autenticado (si existe) o por perfil existente en Supabase
+    let resolvedUserId: string | null = null;
+    const authHeader = request.headers.get('authorization');
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.slice('Bearer '.length).trim();
+      if (token) {
+        const { data: authData } = await supabaseAdmin.auth.getUser(token);
+        if (authData?.user?.id) {
+          resolvedUserId = authData.user.id;
+        }
+      }
+    }
+
+    if (!resolvedUserId && user_id && typeof user_id === 'string' && user_id.trim()) {
+      const { data: profileById } = await supabaseAdmin
+        .from('profiles')
+        .select('id')
+        .eq('id', user_id.trim())
+        .maybeSingle();
+      if (profileById?.id) {
+        resolvedUserId = profileById.id;
+      }
+    }
+
+    if (!resolvedUserId) {
+      const { data: profileByEmail } = await supabaseAdmin
+        .from('profiles')
+        .select('id')
+        .eq('email', buyerEmail)
+        .maybeSingle();
+      if (profileByEmail?.id) {
+        resolvedUserId = profileByEmail.id;
+      }
+    }
+
     let itemTitle = '';
+    let rawTitle = '';
+    let targetSlug = '';
     let itemDescription = '';
     let originalPrice = 0;
     let itemId = '';
 
-    // 2. Obtener información y precio oficial del Curso o Combo en Supabase
+    // 4. Obtener información y precio oficial del Curso o Combo en Supabase
     if (course_id) {
       const { data: course, error: courseError } = await supabaseAdmin
         .from('courses')
-        .select('id, title, description, price, is_published')
+        .select('id, title, slug, description, price, is_published')
         .eq('id', course_id)
         .single();
 
@@ -61,6 +149,8 @@ export async function POST(request: Request) {
         );
       }
 
+      rawTitle = course.title;
+      targetSlug = course.slug || '';
       itemTitle = `Curso: ${course.title}`;
       itemDescription = course.description || 'Acceso completo al curso en Academia Click Agro';
       originalPrice = Number(course.price);
@@ -68,7 +158,7 @@ export async function POST(request: Request) {
     } else if (combo_id) {
       const { data: combo, error: comboError } = await supabaseAdmin
         .from('combos')
-        .select('id, title, description, price, is_published')
+        .select('id, title, slug, description, price, is_published, combo_courses(courses(slug))')
         .eq('id', combo_id)
         .single();
 
@@ -86,19 +176,25 @@ export async function POST(request: Request) {
         );
       }
 
+      rawTitle = combo.title;
+      const firstComboCourse: any = (combo as any).combo_courses?.[0]?.courses;
+      targetSlug = Array.isArray(firstComboCourse)
+        ? firstComboCourse[0]?.slug || ''
+        : firstComboCourse?.slug || '';
       itemTitle = `Combo: ${combo.title}`;
-      itemDescription = combo.description || 'Acceso completo al paquete de cursos en Academia Click Agro';
+      itemDescription =
+        combo.description || 'Acceso completo al paquete de cursos en Academia Click Agro';
       originalPrice = Number(combo.price);
       itemId = combo.id;
     }
 
-    // 3. Validación y cálculo de cupón de descuento
+    // 5. Validación y cálculo de cupón de descuento
+    originalPrice = Math.round((Number(originalPrice) || 0) * 100) / 100;
     let finalPrice = originalPrice;
     let appliedCouponId: string | null = null;
     let discountAmount = 0;
 
     if (coupon_code && coupon_code.trim() !== '') {
-      // Sanitizar cupón: eliminar espacios al inicio, fin e intermedios accidentales
       const cleanCode = coupon_code.trim().replace(/\s+/g, '');
 
       const { data: coupon, error: couponError } = await supabaseAdmin
@@ -114,7 +210,6 @@ export async function POST(request: Request) {
         );
       }
 
-      // Validar si está activo
       if (!coupon.is_active) {
         return NextResponse.json(
           { error: `El cupón '${cleanCode.toUpperCase()}' se encuentra inactivo.` },
@@ -122,7 +217,6 @@ export async function POST(request: Request) {
         );
       }
 
-      // Validar fecha de expiración
       const expiryDate = coupon.valid_until || coupon.expires_at;
       if (expiryDate && new Date(expiryDate) < new Date()) {
         return NextResponse.json(
@@ -131,7 +225,6 @@ export async function POST(request: Request) {
         );
       }
 
-      // Validar límite de usos
       if (coupon.max_uses !== null && coupon.uses_count >= coupon.max_uses) {
         return NextResponse.json(
           { error: `El cupón '${cleanCode.toUpperCase()}' ha alcanzado el límite máximo de usos.` },
@@ -139,7 +232,6 @@ export async function POST(request: Request) {
         );
       }
 
-      // Calcular monto con descuento
       appliedCouponId = coupon.id;
       if (Number(coupon.discount_percent || 0) > 0) {
         discountAmount = (originalPrice * Number(coupon.discount_percent)) / 100;
@@ -151,99 +243,156 @@ export async function POST(request: Request) {
         discountAmount = Number(coupon.discount_value);
       }
 
-      // Asegurar que el precio final no sea negativo
+      discountAmount = Math.round(discountAmount * 100) / 100;
       finalPrice = Math.max(0, originalPrice - discountAmount);
-      // Redondear a 2 decimales para evitar problemas con pasarelas de pago
-      finalPrice = Math.round(finalPrice * 100) / 100;
     }
 
-    // Mercado Pago requiere que el monto unitario sea superior a 0 para generar checkout
-    if (finalPrice <= 0) {
+    // Garantizar siempre unit_price numérico finito redondeado a 2 decimales (requisito SDK v2)
+    finalPrice = Number(finalPrice.toFixed(2));
+
+    // Mercado Pago requiere monto > 0
+    if (!Number.isFinite(finalPrice) || finalPrice <= 0) {
       return NextResponse.json(
-        { 
-          error: 'El monto final es $0.00. Si este contenido es gratuito o cubierto al 100% por cupón, debe registrarse directamente sin pasar por Mercado Pago.',
+        {
+          error:
+            'El monto final es $0.00. Si este contenido es gratuito o cubierto al 100% por cupón, debe registrarse directamente sin pasar por Mercado Pago.',
           is_free: true,
-          coupon_id: appliedCouponId
+          coupon_id: appliedCouponId,
         },
         { status: 400 }
       );
     }
 
-    // 4. Configurar URLs de retorno y Webhook
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-    const notificationUrl = `${appUrl}/api/webhooks/mercadopago`;
+    // 6. Configurar URLs de retorno absolutas y Webhook según entorno (localhost vs HTTPS público)
+    const appUrlStatus = getAppUrlStatus(request);
+    const baseUrl = appUrlStatus.appUrl;
+    const isPublicHttps = appUrlStatus.isPublicHttps;
+    const notificationUrl = `${baseUrl}/api/webhooks/mercadopago`;
 
-    // 5. Crear la Preferencia de Pago en Mercado Pago
+    const backUrls = buildCheckoutBackUrls(baseUrl, {
+      slug: targetSlug,
+      title: rawTitle,
+      buyerName,
+    });
+
+    // 7. Crear la Preferencia de Pago en Mercado Pago (tipado estricto SDK v2)
     const preferenceInstance = new Preference(mpClient);
 
-    const preferenceResult = await preferenceInstance.create({
-      body: {
-        items: [
-          {
-            id: itemId,
-            title: itemTitle,
-            description: itemDescription.substring(0, 250),
-            quantity: 1,
-            unit_price: finalPrice,
-            currency_id: 'ARS',
-          },
-        ],
-        payer: {
-          email: user_email.trim().toLowerCase(),
-          name: first_name?.trim() || undefined,
-          surname: last_name?.trim() || undefined,
-          phone: phone?.trim() ? { number: phone.trim() } : undefined,
-        },
-        // Metadata persistente para recuperación en Webhook
-        metadata: {
-          user_email: user_email.trim().toLowerCase(),
-          first_name: first_name?.trim() || null,
-          last_name: last_name?.trim() || null,
-          full_name: full_name?.trim() || [first_name?.trim(), last_name?.trim()].filter(Boolean).join(' ') || null,
-          phone: phone?.trim() || null,
-          course_id: course_id || null,
-          combo_id: combo_id || null,
-          coupon_id: appliedCouponId,
-          original_price: originalPrice,
-          amount_paid: finalPrice,
-        },
-        external_reference: JSON.stringify({
-          user_email: user_email.trim().toLowerCase(),
-          first_name: first_name?.trim() || '',
-          last_name: last_name?.trim() || '',
-          full_name: full_name?.trim() || [first_name?.trim(), last_name?.trim()].filter(Boolean).join(' '),
-          phone: phone?.trim() || '',
-          course_id: course_id || null,
-          combo_id: combo_id || null,
-          coupon_id: appliedCouponId,
-        }),
-        back_urls: {
-          success: `${appUrl}/checkout/success?buyer_name=${encodeURIComponent(full_name?.trim() || [first_name?.trim(), last_name?.trim()].filter(Boolean).join(' ') || '')}`,
-          failure: `${appUrl}/checkout/failure`,
-          pending: `${appUrl}/checkout/pending`,
-        },
-        auto_return: 'approved',
-        notification_url: notificationUrl,
-        statement_descriptor: 'CLICK AGRO',
-      },
+    const cleanPhoneDigits = buyerPhone ? buyerPhone.replace(/\D/g, '') : '';
+    const externalReference = buildCompactExternalReference({
+      user_id: resolvedUserId,
+      course_id: course_id || null,
+      combo_id: combo_id || null,
+      coupon_id: appliedCouponId,
+      buyer_email: buyerEmail,
     });
+
+    const metadataPayload = {
+      user_id: resolvedUserId,
+      course_id: course_id || null,
+      combo_id: combo_id || null,
+      coupon_id: appliedCouponId,
+      buyer_name: buyerName,
+      buyer_email: buyerEmail,
+      buyer_phone: buyerPhone,
+      // Campos retrocompatibles para lectores previos
+      user_email: buyerEmail,
+      first_name: cleanFirstName || null,
+      last_name: cleanLastName || null,
+      full_name: buyerName,
+      phone: buyerPhone,
+      original_price: originalPrice,
+      amount_paid: finalPrice,
+    };
+
+    const preferenceBody: PreferenceRequest = {
+      items: [
+        {
+          id: String(itemId),
+          title: itemTitle.trim().slice(0, 250),
+          description: itemDescription.trim().slice(0, 250),
+          quantity: 1,
+          unit_price: finalPrice,
+          currency_id: 'ARS',
+        },
+      ],
+      payer: {
+        email: buyerEmail,
+        name: (cleanFirstName || buyerName).slice(0, 120),
+        surname: cleanLastName ? cleanLastName.slice(0, 120) : undefined,
+        phone: cleanPhoneDigits.length >= 6 ? { number: cleanPhoneDigits } : undefined,
+      },
+      metadata: metadataPayload,
+      external_reference: externalReference,
+      back_urls: backUrls,
+      statement_descriptor: 'CLICK AGRO',
+    };
+
+    // Mercado Pago rechaza auto_return y notification_url sobre http://localhost o 127.0.0.1.
+    // Solo se incluyen cuando baseUrl es HTTPS pública (producción o túnel HTTPS).
+    if (isPublicHttps) {
+      preferenceBody.auto_return = 'approved';
+      preferenceBody.notification_url = notificationUrl;
+    }
+
+    const preferenceResult = await preferenceInstance.create({
+      body: preferenceBody,
+    });
+
+    const checkoutUrl = mpStatus.isSandbox
+      ? preferenceResult.sandbox_init_point || preferenceResult.init_point
+      : preferenceResult.init_point;
+
+    // Log estructurado en servidor (sin exponer secretos ni tokens)
+    console.info(
+      '[CHECKOUT_PREFERENCE_CREATED]',
+      JSON.stringify({
+        preference_id: preferenceResult.id || null,
+        mode: mpStatus.mode,
+        baseUrl,
+        isPublicHttps,
+        back_urls: backUrls,
+        auto_return: preferenceBody.auto_return || null,
+        notification_url: preferenceBody.notification_url || null,
+        item: {
+          id: String(itemId),
+          quantity: 1,
+          unit_price: finalPrice,
+          currency_id: 'ARS',
+        },
+        external_reference_length: externalReference.length,
+        has_init_point: Boolean(preferenceResult.init_point),
+        has_sandbox_init_point: Boolean(preferenceResult.sandbox_init_point),
+      })
+    );
 
     return NextResponse.json({
       preference_id: preferenceResult.id,
       init_point: preferenceResult.init_point,
       sandbox_init_point: preferenceResult.sandbox_init_point,
+      checkout_url: checkoutUrl,
+      mode: mpStatus.mode,
+      auto_return_enabled: isPublicHttps,
+      notification_url_enabled: isPublicHttps,
       original_price: originalPrice,
       discount_applied: discountAmount,
       final_price: finalPrice,
     });
   } catch (error: any) {
     console.error('[CHECKOUT_PREFERENCE_ERROR]', error);
+    const mpStatus = error?.status || error?.statusCode;
+    const isAuthError = mpStatus === 401 || mpStatus === 403;
+    const friendlyError = isAuthError
+      ? 'Mercado Pago rechazó el MP_ACCESS_TOKEN configurado. Verificá que el token de prueba (TEST-...) o producción (APP_USR-...) sea válido y esté activo.'
+      : 'Error al generar la preferencia de pago en Mercado Pago.';
+
     return NextResponse.json(
-      { 
-        error: 'Error interno al generar la preferencia de pago', 
-        details: error?.message || error 
+      {
+        error: friendlyError,
+        code: isAuthError ? 'MP_INVALID_TOKEN' : 'MP_PREFERENCE_ERROR',
+        details: error?.message || String(error),
       },
-      { status: 500 }
+      { status: isAuthError ? 502 : 500 }
     );
   }
 }

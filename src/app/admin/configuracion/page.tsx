@@ -48,8 +48,14 @@ interface SystemStatus {
     mercadopago: {
       name: string;
       configured: boolean;
+      mode?: string;
       isSandbox: boolean;
       isLive: boolean;
+      isPlaceholder?: boolean;
+      hasPublicKey?: boolean;
+      hasWebhookSecret?: boolean;
+      webhookUrl?: string;
+      webhookEnabledInPreference?: boolean;
       status: string;
       tokenPreview: string;
     };
@@ -65,6 +71,10 @@ interface SystemStatus {
     environment: {
       nodeEnv: string;
       appUrl: string;
+      hasAppUrl?: boolean;
+      isAppUrlLocalhost?: boolean;
+      isPublicHttps?: boolean;
+      appUrlSource?: string;
       uptime: number;
     };
   };
@@ -1144,17 +1154,40 @@ ON CONFLICT (key) DO NOTHING;`;
                         </span>
                       </div>
 
-                      <div className="flex items-center justify-between py-1">
+                      <div className="flex items-center justify-between py-1 border-b border-zinc-100 dark:border-zinc-800/60">
                         <span className="text-zinc-500 dark:text-zinc-400">Access Token:</span>
                         <span className="font-mono text-[11px] text-zinc-700 dark:text-zinc-300">
                           {systemStatus?.services.mercadopago.tokenPreview || 'Sin clave'}
                         </span>
                       </div>
+
+                      <div className="flex items-center justify-between py-1">
+                        <span className="text-zinc-500 dark:text-zinc-400">Firma Webhook (HMAC):</span>
+                        <span
+                          className={`font-semibold text-[11px] ${
+                            systemStatus?.services.mercadopago.hasWebhookSecret
+                              ? 'text-emerald-500'
+                              : 'text-amber-500'
+                          }`}
+                        >
+                          {systemStatus?.services.mercadopago.hasWebhookSecret
+                            ? '✓ Activa'
+                            : 'Opcional / Sin definir'}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
-                  <div className="pt-4 border-t border-zinc-100 dark:border-zinc-800 text-[10px] text-zinc-400">
-                    Soporta ARS (Pesos Argentinos) e Idempotencia
+                  <div className="pt-4 border-t border-zinc-100 dark:border-zinc-800 text-[10px] text-zinc-400 space-y-1">
+                    {systemStatus?.services.mercadopago.webhookEnabledInPreference ? (
+                      <p className="truncate text-emerald-600 dark:text-emerald-400">
+                        Webhook activo en preferencia: {systemStatus.services.mercadopago.webhookUrl}
+                      </p>
+                    ) : (
+                      <p className="text-amber-600 dark:text-amber-400">
+                        Entorno local (sin HTTPS público): <code>auto_return</code> y <code>notification_url</code> se omiten automáticamente en la preferencia.
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -1223,7 +1256,10 @@ ON CONFLICT (key) DO NOTHING;`;
                     </span>
                     <span>•</span>
                     <span>
-                      URL Pública: <strong className="text-zinc-800 dark:text-zinc-200">{systemStatus.services.environment.appUrl}</strong>
+                      URL Pública: <strong className="text-zinc-800 dark:text-zinc-200">{systemStatus.services.environment.appUrl}</strong>{' '}
+                      <span className="text-[10px]">
+                        ({systemStatus.services.environment.isPublicHttps ? 'HTTPS pública' : 'Local / HTTP'} · {systemStatus.services.environment.hasAppUrl ? 'NEXT_PUBLIC_APP_URL' : 'Fallback origen'})
+                      </span>
                     </span>
                   </div>
                   <div className="text-[11px]">

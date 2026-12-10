@@ -11,6 +11,7 @@ function SuccessContent() {
   const title = searchParams.get('title');
   const buyerName = searchParams.get('buyer_name');
   const isSimulated = searchParams.get('simulated') === 'true';
+  const paymentId = searchParams.get('payment_id') || searchParams.get('collection_id');
 
   const classroomUrl = slug ? `/dashboard/cursos/${slug}` : '/dashboard';
 
@@ -59,9 +60,17 @@ function SuccessContent() {
         <div className="flex items-start gap-2.5 text-zinc-300">
           <Mail className="w-4 h-4 text-agro-400 shrink-0 mt-0.5" />
           <span>
-            Ya iniciaste sesión en tu cuenta para que puedas cursar de inmediato.
+            {isSimulated
+              ? 'Ya iniciaste sesión en tu cuenta de prueba para que puedas cursar de inmediato.'
+              : 'Te enviamos un correo electrónico con la confirmación de tu inscripción y los datos de acceso al campus.'}
           </span>
         </div>
+        {paymentId && (
+          <div className="pt-2 border-t border-zinc-800/80 flex items-center justify-between text-[11px] text-zinc-400">
+            <span>Comprobante Mercado Pago:</span>
+            <span className="font-mono font-semibold text-zinc-200">#{paymentId}</span>
+          </div>
+        )}
       </div>
 
       {/* Acciones */}

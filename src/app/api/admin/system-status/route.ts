@@ -1,9 +1,10 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { getAppUrlStatus, getMercadoPagoStatus } from '@/lib/mercadopago';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const startTime = Date.now();
 
   // 1. Verificación Supabase
@@ -51,31 +52,41 @@ export async function GET() {
     supabaseError = err.message;
   }
 
-  // 2. Verificación Mercado Pago
-  const mpToken = process.env.MP_ACCESS_TOKEN || '';
-  const isMpTokenPlaceholder = !mpToken || mpToken.includes('tu_access_token') || mpToken.includes('placeholder');
-  const hasMpToken = Boolean(mpToken && !isMpTokenPlaceholder);
-  const isMpSandbox = mpToken.startsWith('TEST-');
-  const isMpLive = mpToken.startsWith('APP_USR-');
+  // 2. Verificación Mercado Pago (centralizada y sin exponer secretos)
+  const mpStatus = getMercadoPagoStatus();
 
   // 3. Verificación Resend
   const envResendKey = process.env.RESEND_API_KEY || '';
-  const isEnvResendPlaceholder = !envResendKey || envResendKey.includes('tu_resend') || envResendKey.includes('placeholder');
+  const isEnvResendPlaceholder =
+    !envResendKey || envResendKey.includes('tu_resend') || envResendKey.includes('placeholder');
 
-  // Clave activa: prioridad base de datos si existe y no es vacía
-  const activeResendKey = dbResendApiKey.trim() !== '' ? dbResendApiKey.trim() : (isEnvResendPlaceholder ? '' : envResendKey);
-  const hasActiveResendKey = Boolean(activeResendKey && activeResendKey.length > 10 && !activeResendKey.includes('placeholder'));
-  const keySource = dbResendApiKey.trim() !== '' ? 'Base de Datos (site_settings)' : (hasActiveResendKey ? 'Variables de Entorno (.env.local)' : 'Ninguna');
+  const activeResendKey =
+    dbResendApiKey.trim() !== ''
+      ? dbResendApiKey.trim()
+      : isEnvResendPlaceholder
+      ? ''
+      : envResendKey;
+  const hasActiveResendKey = Boolean(
+    activeResendKey && activeResendKey.length > 10 && !activeResendKey.includes('placeholder')
+  );
+  const keySource =
+    dbResendApiKey.trim() !== ''
+      ? 'Base de Datos (site_settings)'
+      : hasActiveResendKey
+      ? 'Variables de Entorno (.env.local)'
+      : 'Ninguna';
 
-  const resendFromEmail = dbResendFromEmail.trim() !== '' 
-    ? dbResendFromEmail.trim() 
-    : (process.env.RESEND_FROM_EMAIL || 'Academia Click Agro <notificaciones@clickagro.com.ar>');
+  const resendFromEmail =
+    dbResendFromEmail.trim() !== ''
+      ? dbResendFromEmail.trim()
+      : process.env.RESEND_FROM_EMAIL || 'Academia Click Agro <notificaciones@clickagro.com.ar>';
 
   const adminAlertEmail = process.env.ADMIN_ALERT_EMAIL || 'profesores@clickagro.com.ar';
 
   // 4. Variables de Aplicación
   const nodeEnv = process.env.NODE_ENV || 'development';
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+  const appUrlStatus = getAppUrlStatus(req);
+  const webhookUrl = `${appUrlStatus.appUrl}/api/webhooks/mercadopago`;
 
   return NextResponse.json({
     timestamp: new Date().toISOString(),
@@ -94,26 +105,36 @@ export async function GET() {
       },
       mercadopago: {
         name: 'Mercado Pago Checkout Pro',
-        configured: hasMpToken,
-        isSandbox: isMpSandbox,
-        isLive: isMpLive,
-        status: hasMpToken 
-          ? (isMpLive ? 'Modo Producción (Live)' : 'Modo Sandbox (Test)') 
-          : (isMpTokenPlaceholder ? 'Clave de Prueba / Placeholder' : 'Sin configurar'),
-        tokenPreview: hasMpToken ? `${mpToken.substring(0, 10)}...` : 'No configurado',
+        configured: mpStatus.configured,
+        mode: mpStatus.mode,
+        isSandbox: mpStatus.isSandbox,
+        isLive: mpStatus.isLive,
+        isPlaceholder: mpStatus.isPlaceholder,
+        hasPublicKey: mpStatus.hasPublicKey,
+        hasWebhookSecret: mpStatus.hasWebhookSecret,
+        webhookUrl,
+        webhookEnabledInPreference: appUrlStatus.isPublicHttps,
+        status: mpStatus.status,
+        tokenPreview: mpStatus.tokenPreview,
       },
       resend: {
         name: 'Resend Transaccional',
         configured: hasActiveResendKey,
         keySource,
-        status: hasActiveResendKey ? `API Key Operativa (${keySource})` : 'Clave Pendiente / No configurada',
+        status: hasActiveResendKey
+          ? `API Key Operativa (${keySource})`
+          : 'Clave Pendiente / No configurada',
         fromEmail: resendFromEmail,
         alertEmail: adminAlertEmail,
         tokenPreview: hasActiveResendKey ? `${activeResendKey.substring(0, 6)}...` : 'Sin configurar',
       },
       environment: {
         nodeEnv,
-        appUrl,
+        appUrl: appUrlStatus.appUrl,
+        hasAppUrl: appUrlStatus.hasAppUrl,
+        isAppUrlLocalhost: appUrlStatus.isLocalhost,
+        isPublicHttps: appUrlStatus.isPublicHttps,
+        appUrlSource: appUrlStatus.source,
         uptime: process.uptime(),
       },
     },

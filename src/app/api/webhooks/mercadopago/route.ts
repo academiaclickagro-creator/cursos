@@ -1,45 +1,99 @@
+import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { Payment } from 'mercadopago';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
-import { mpClient } from '@/lib/mercadopago';
+import {
+  getMercadoPagoClient,
+  MercadoPagoConfigError,
+  resolveAppBaseUrl,
+  verifyMercadoPagoWebhookSignature,
+} from '@/lib/mercadopago';
 import { sendWelcomeStudentEmail } from '@/lib/resend';
+
+export const dynamic = 'force-dynamic';
+
+const PAYMENT_EVENT_PREFIXES = ['payment', 'payment.created', 'payment.updated'];
+
+function isPaymentEvent(eventType?: string | null): boolean {
+  if (!eventType) return true; // IPN legacy puede venir solo con id
+  const normalized = eventType.trim().toLowerCase();
+  return PAYMENT_EVENT_PREFIXES.some((prefix) => normalized === prefix || normalized.startsWith('payment.'));
+}
 
 export async function POST(request: Request) {
   try {
     const url = new URL(request.url);
     const searchParams = url.searchParams;
 
-    // Mercado Pago envía el ID en query params (IPN) o en el body (Webhooks v1/v2)
+    // Mercado Pago envía el ID en query params (IPN / Webhooks v2) o en el body
     const topic = searchParams.get('topic') || searchParams.get('type');
-    let paymentId = searchParams.get('data.id') || searchParams.get('id');
+    const queryDataId = searchParams.get('data.id') || searchParams.get('id');
 
-    let body: any = null;
+    let body: any = {};
     try {
-      body = await request.json();
+      const rawText = await request.text();
+      if (rawText && rawText.trim().length > 0) {
+        body = JSON.parse(rawText);
+      }
     } catch {
-      // El body puede venir vacío en notificaciones tipo IPN tradicional
+      // El body puede venir vacío o no-JSON en notificaciones tipo IPN tradicional
       body = {};
     }
 
+    const paymentId = queryDataId || body?.data?.id || body?.id || null;
+    const eventType = topic || body?.type || body?.action || null;
+
+    console.log(
+      `[WEBHOOK_MP] Evento recibido: ${eventType || 'sin_tipo'}, Payment ID: ${paymentId || 'ninguno'}`
+    );
+
+    // Ignorar eventos no relacionados con pagos o sin identificador de pago
     if (!paymentId) {
-      paymentId = body?.data?.id || body?.id;
-    }
-
-    const eventType = topic || body?.type || body?.action;
-
-    console.log(`[WEBHOOK_MP] Evento recibido: ${eventType}, Payment ID: ${paymentId}`);
-
-    // Si la notificación no corresponde a un pago o no tiene ID, respondemos 200 para evitar reintentos innecesarios
-    if (!paymentId) {
-      console.warn('[WEBHOOK_MP] Notificación sin identificador de pago.');
+      console.warn('[WEBHOOK_MP] Notificación sin identificador de pago. Ignorada.');
       return NextResponse.json({ received: true, ignored: true }, { status: 200 });
     }
 
-    // 1. Consultar el estado verificado del pago (o usar simulación en modo dev/test)
+    if (!isPaymentEvent(eventType)) {
+      console.log(`[WEBHOOK_MP] Evento '${eventType}' no corresponde a pagos. Ignorado.`);
+      return NextResponse.json({ received: true, ignored: true, event: eventType }, { status: 200 });
+    }
+
+    const isDevSimulation =
+      process.env.NODE_ENV !== 'production' && Boolean(body?._is_simulation);
+
+    // 1. Validación de firma HMAC (x-signature + x-request-id + data.id) si MP_WEBHOOK_SECRET está configurado
+    if (!isDevSimulation) {
+      const xSignature = request.headers.get('x-signature');
+      const xRequestId = request.headers.get('x-request-id');
+
+      const sigResult = verifyMercadoPagoWebhookSignature({
+        xSignature,
+        xRequestId,
+        dataId: String(queryDataId || paymentId),
+      });
+
+      if (sigResult.skipped) {
+        console.warn(
+          '[WEBHOOK_MP] MP_WEBHOOK_SECRET no configurado: se omite validación HMAC y se verifica el pago contra la API oficial de Mercado Pago.'
+        );
+      } else if (!sigResult.valid) {
+        console.error(
+          `[WEBHOOK_MP_SECURITY] Firma HMAC inválida para paymentId=${paymentId} (motivo: ${sigResult.reason}).`
+        );
+        return NextResponse.json(
+          { error: 'Firma de webhook inválida.', reason: sigResult.reason },
+          { status: 401 }
+        );
+      } else {
+        console.log(`[WEBHOOK_MP] Firma HMAC verificada correctamente para paymentId=${paymentId}.`);
+      }
+    }
+
+    // 2. Consultar el estado oficial del pago contra la API de Mercado Pago (o simulación solo en dev)
     let paymentData: any;
 
-    if (process.env.NODE_ENV !== 'production' && body?._is_simulation) {
-      console.log(`[WEBHOOK_MP_SIMULATION] Modo simulación activado para ID: ${paymentId}`);
+    if (isDevSimulation) {
+      console.log(`[WEBHOOK_MP_SIMULATION] Modo simulación local activado para ID: ${paymentId}`);
       paymentData = body._simulation_payment_data || {
         id: paymentId,
         status: body.status || 'approved',
@@ -51,7 +105,11 @@ export async function POST(request: Request) {
           last_name: body.last_name || 'Gómez',
         },
         metadata: {
+          user_id: body.user_id || null,
+          buyer_email: body.email || 'alumno.prueba@clickagro.com.ar',
           user_email: body.email || 'alumno.prueba@clickagro.com.ar',
+          buyer_name: [body.first_name, body.last_name].filter(Boolean).join(' ') || null,
+          buyer_phone: body.phone || null,
           course_id: body.course_id || null,
           combo_id: body.combo_id || null,
           coupon_id: body.coupon_id || null,
@@ -59,133 +117,286 @@ export async function POST(request: Request) {
         },
       };
     } else {
+      let mpClient;
+      try {
+        mpClient = getMercadoPagoClient();
+      } catch (configErr) {
+        if (configErr instanceof MercadoPagoConfigError) {
+          console.error('[WEBHOOK_MP_CONFIG_ERROR]', configErr.message);
+          return NextResponse.json(
+            { error: configErr.message, code: configErr.code },
+            { status: 503 }
+          );
+        }
+        throw configErr;
+      }
+
       const paymentInstance = new Payment(mpClient);
       try {
-        paymentData = await paymentInstance.get({ id: Number(paymentId) });
+        paymentData = await paymentInstance.get({ id: String(paymentId) });
       } catch (mpErr: any) {
-        console.error(`[WEBHOOK_MP] Error al consultar pago ${paymentId} en Mercado Pago:`, mpErr);
-        // Responder 200 si el recurso no existe o 500 para reintento si es fallo de red
-        return NextResponse.json({ error: 'No se pudo obtener el pago de Mercado Pago' }, { status: 200 });
+        const statusCode = mpErr?.status || mpErr?.statusCode;
+        console.error(
+          `[WEBHOOK_MP] Error al consultar pago ${paymentId} en Mercado Pago (status=${statusCode}):`,
+          mpErr
+        );
+        if (statusCode === 401 || statusCode === 403) {
+          return NextResponse.json(
+            {
+              error:
+                'Mercado Pago rechazó el MP_ACCESS_TOKEN al consultar el pago. Verificá que el token en el servidor sea válido.',
+              code: 'MP_INVALID_TOKEN',
+            },
+            { status: 502 }
+          );
+        }
+        // Si Mercado Pago devuelve 404 (pago inexistente), responder 200 para evitar reintentos infinitos.
+        // Si es error de red o 5xx, devolver 500 para que Mercado Pago reintente.
+        if (statusCode === 404) {
+          return NextResponse.json(
+            { received: true, ignored: true, reason: 'payment_not_found' },
+            { status: 200 }
+          );
+        }
+        return NextResponse.json(
+          { error: 'Error transitorio consultando pago en Mercado Pago' },
+          { status: 500 }
+        );
       }
     }
 
     const paymentStatus = paymentData?.status;
-    const paymentIdStr = paymentData?.id?.toString() || paymentId.toString();
+    const paymentIdStr = paymentData?.id?.toString() || String(paymentId);
 
-    // Si el pago fue cancelado, reembolsado o contracargado, revocar inscripciones existentes
-    if (paymentStatus === 'refunded' || paymentStatus === 'charged_back' || paymentStatus === 'cancelled') {
-      console.warn(`[WEBHOOK_MP] Pago ${paymentIdStr} ha sido ${paymentStatus}. Revocando acceso a inscripciones.`);
-      await supabaseAdmin
+    // 3. Manejo de revocación por reembolso, contracargo o cancelación
+    if (
+      paymentStatus === 'refunded' ||
+      paymentStatus === 'charged_back' ||
+      paymentStatus === 'cancelled'
+    ) {
+      const revokedStatus = paymentStatus === 'refunded' ? 'refunded' : 'rejected';
+      console.warn(
+        `[WEBHOOK_MP] Pago ${paymentIdStr} en estado '${paymentStatus}'. Revocando acceso en enrollments -> '${revokedStatus}'.`
+      );
+      const { error: revokeErr } = await supabaseAdmin
         .from('enrollments')
-        .update({ payment_status: 'rejected' })
+        .update({ payment_status: revokedStatus })
         .eq('payment_id', paymentIdStr);
 
-      return NextResponse.json({ 
-        received: true, 
-        status: paymentStatus, 
-        action: 'access_revoked' 
-      }, { status: 200 });
+      if (revokeErr) {
+        console.error('[WEBHOOK_MP] Error al revocar matrícula:', revokeErr);
+        return NextResponse.json({ error: 'Error revocando matrícula' }, { status: 500 });
+      }
+
+      return NextResponse.json(
+        {
+          received: true,
+          status: paymentStatus,
+          action: 'access_revoked',
+        },
+        { status: 200 }
+      );
     }
 
-    // Validación estricta: Si el estado es 'pending' o 'rejected', NUNCA crear usuario ni enrolar
-    if (paymentStatus === 'pending' || paymentStatus === 'in_process') {
-      console.log(`[WEBHOOK_MP] Pago ${paymentIdStr} pendiente/en proceso. No se otorga acceso aún.`);
-      return NextResponse.json({ received: true, status: paymentStatus, granted: false }, { status: 200 });
+    // 4. Validación estricta: pending / in_process / authorized / rejected NUNCA otorgan acceso
+    if (
+      paymentStatus === 'pending' ||
+      paymentStatus === 'in_process' ||
+      paymentStatus === 'authorized'
+    ) {
+      console.log(
+        `[WEBHOOK_MP] Pago ${paymentIdStr} pendiente/en proceso ('${paymentStatus}'). No se otorga acceso aún.`
+      );
+      return NextResponse.json(
+        { received: true, status: paymentStatus, granted: false },
+        { status: 200 }
+      );
     }
 
     if (paymentStatus === 'rejected') {
-      console.warn(`[WEBHOOK_MP] Pago ${paymentIdStr} rechazado (${paymentData?.status_detail}). No se crea usuario ni matrícula.`);
-      return NextResponse.json({ received: true, status: 'rejected', granted: false }, { status: 200 });
+      console.warn(
+        `[WEBHOOK_MP] Pago ${paymentIdStr} rechazado (${paymentData?.status_detail || 'sin detalle'}). No se crea usuario ni matrícula.`
+      );
+      return NextResponse.json(
+        { received: true, status: 'rejected', granted: false },
+        { status: 200 }
+      );
     }
 
     if (paymentStatus !== 'approved') {
-      console.log(`[WEBHOOK_MP] Pago ${paymentIdStr} en estado no aprobatorio: '${paymentStatus}'. Sin acción.`);
-      return NextResponse.json({ received: true, status: paymentStatus }, { status: 200 });
+      console.log(
+        `[WEBHOOK_MP] Pago ${paymentIdStr} en estado no aprobatorio: '${paymentStatus}'. Sin acción.`
+      );
+      return NextResponse.json(
+        { received: true, status: paymentStatus, granted: false },
+        { status: 200 }
+      );
     }
 
-    // 2. Control de Idempotencia: Verificar si este payment_id ya fue procesado
-    const { data: existingEnrollment } = await supabaseAdmin
+    // 5. Control de Idempotencia: verificar si este payment_id ya fue procesado
+    const { data: existingEnrollment, error: idempErr } = await supabaseAdmin
       .from('enrollments')
       .select('id')
       .eq('payment_id', paymentIdStr)
       .limit(1);
+
+    if (idempErr) {
+      console.error('[WEBHOOK_MP] Error consultando idempotencia:', idempErr);
+      return NextResponse.json({ error: 'Error verificando idempotencia' }, { status: 500 });
+    }
 
     if (existingEnrollment && existingEnrollment.length > 0) {
       console.log(`[WEBHOOK_MP] El pago ${paymentIdStr} ya fue procesado previamente.`);
       return NextResponse.json({ received: true, already_processed: true }, { status: 200 });
     }
 
-    // 3. Extraer metadata de la preferencia guardada en el pago
+    // 6. Extraer metadata y external_reference del pago verificado
     const metadata = paymentData.metadata || {};
-    let externalRefData: any = {};
+    let externalRefData: Record<string, any> = {};
     if (paymentData.external_reference) {
       try {
         externalRefData = JSON.parse(paymentData.external_reference);
       } catch {
-        // Formato simple de string
+        externalRefData = {};
       }
     }
 
-    const buyerEmail = (metadata.user_email || externalRefData.user_email || paymentData.payer?.email)?.trim().toLowerCase();
+    const buyerEmail = (
+      metadata.buyer_email ||
+      metadata.user_email ||
+      externalRefData.buyer_email ||
+      externalRefData.user_email ||
+      paymentData.payer?.email
+    )
+      ?.trim()
+      .toLowerCase();
+
+    const metadataUserId = metadata.user_id || externalRefData.user_id || null;
     const courseId = metadata.course_id || externalRefData.course_id || null;
     const comboId = metadata.combo_id || externalRefData.combo_id || null;
     const couponId = metadata.coupon_id || externalRefData.coupon_id || null;
     const amountPaid = Number(paymentData.transaction_amount || metadata.amount_paid || 0);
 
     if (!buyerEmail) {
-      console.error('[WEBHOOK_MP] No se pudo determinar el email del comprador para el pago:', paymentIdStr);
-      return NextResponse.json({ error: 'Falta email del comprador' }, { status: 200 });
+      console.error(
+        '[WEBHOOK_MP] No se pudo determinar el email del comprador para el pago:',
+        paymentIdStr
+      );
+      return NextResponse.json(
+        { received: true, error: 'Falta email del comprador' },
+        { status: 200 }
+      );
     }
 
-    console.log(`[WEBHOOK_MP] Procesando aprobación para ${buyerEmail} (Curso: ${courseId}, Combo: ${comboId})`);
+    if (!courseId && !comboId) {
+      console.error(
+        `[WEBHOOK_MP] Pago ${paymentIdStr} aprobado sin course_id ni combo_id en metadata/external_reference.`
+      );
+      return NextResponse.json(
+        { received: true, error: 'Falta identificador de curso o combo' },
+        { status: 200 }
+      );
+    }
 
-    // 4. Buscar o crear usuario en Supabase Auth
+    console.log(
+      `[WEBHOOK_MP] Procesando aprobación para ${buyerEmail} (Curso: ${courseId}, Combo: ${comboId}, Monto: ${amountPaid})`
+    );
+
+    // 7. Buscar o crear usuario y perfil en Supabase preservando user_metadata previo
+    const firstName =
+      metadata.first_name ||
+      externalRefData.first_name ||
+      paymentData.payer?.first_name ||
+      '';
+    const lastName =
+      metadata.last_name ||
+      externalRefData.last_name ||
+      paymentData.payer?.last_name ||
+      '';
+    const buyerPhone =
+      metadata.buyer_phone ||
+      metadata.phone ||
+      externalRefData.buyer_phone ||
+      externalRefData.phone ||
+      paymentData.payer?.phone?.number ||
+      '';
+    const buyerName =
+      metadata.buyer_name ||
+      metadata.full_name ||
+      externalRefData.buyer_name ||
+      externalRefData.full_name ||
+      [firstName, lastName].filter(Boolean).join(' ') ||
+      [paymentData.payer?.first_name, paymentData.payer?.last_name].filter(Boolean).join(' ') ||
+      buyerEmail.split('@')[0];
+
+    let existingProfile: { id: string; email: string; full_name: string | null; role: string } | null =
+      null;
+
+    if (metadataUserId) {
+      const { data: profileById } = await supabaseAdmin
+        .from('profiles')
+        .select('id, email, full_name, role')
+        .eq('id', metadataUserId)
+        .maybeSingle();
+      if (profileById) {
+        existingProfile = profileById;
+      }
+    }
+
+    if (!existingProfile) {
+      const { data: profileByEmail } = await supabaseAdmin
+        .from('profiles')
+        .select('id, email, full_name, role')
+        .eq('email', buyerEmail)
+        .maybeSingle();
+      if (profileByEmail) {
+        existingProfile = profileByEmail;
+      }
+    }
+
     let userId: string;
-
-    const firstName = metadata.first_name || externalRefData.first_name || paymentData.payer?.first_name || '';
-    const lastName = metadata.last_name || externalRefData.last_name || paymentData.payer?.last_name || '';
-    const buyerPhone = metadata.phone || externalRefData.phone || paymentData.payer?.phone?.number || '';
-    const buyerName = metadata.full_name || externalRefData.full_name || [firstName, lastName].filter(Boolean).join(' ') || [paymentData.payer?.first_name, paymentData.payer?.last_name].filter(Boolean).join(' ') || buyerEmail.split('@')[0];
-
-    // Consulta en tabla profiles (sincronizada con auth.users)
-    const { data: existingProfile, error: profileErr } = await supabaseAdmin
-      .from('profiles')
-      .select('id, email, full_name, role')
-      .eq('email', buyerEmail)
-      .maybeSingle();
+    let generatedPasswordForNewUser: string | undefined;
 
     if (existingProfile) {
       userId = existingProfile.id;
       console.log(`[WEBHOOK_MP] Usuario existente encontrado: ${userId}`);
 
-      // Actualizar metadatos del usuario con los datos de compra
+      // Preservar user_metadata existente (por ejemplo courses_progress)
+      let currentMeta: Record<string, any> = {};
+      try {
+        const { data: authUserRes } = await supabaseAdmin.auth.admin.getUserById(userId);
+        currentMeta = authUserRes?.user?.user_metadata || {};
+      } catch (metaErr) {
+        console.warn('[WEBHOOK_MP] No se pudo leer user_metadata previo:', metaErr);
+      }
+
       await supabaseAdmin.auth.admin.updateUserById(userId, {
         user_metadata: {
-          first_name: firstName || undefined,
-          last_name: lastName || undefined,
-          full_name: buyerName,
-          phone: buyerPhone || undefined,
-          role: existingProfile.role || 'student',
+          ...currentMeta,
+          first_name: firstName || currentMeta.first_name || undefined,
+          last_name: lastName || currentMeta.last_name || undefined,
+          full_name: buyerName || currentMeta.full_name,
+          phone: buyerPhone || currentMeta.phone || undefined,
+          role: existingProfile.role || currentMeta.role || 'student',
         },
       });
 
-      // Asegurar actualización en profiles
       await supabaseAdmin
         .from('profiles')
         .update({
-          full_name: buyerName,
+          full_name: buyerName || existingProfile.full_name,
           updated_at: new Date().toISOString(),
         })
         .eq('id', userId);
     } else {
       console.log(`[WEBHOOK_MP] Usuario ${buyerEmail} no existe en Supabase. Creando cuenta...`);
 
-      // Contraseña segura autogenerada (el usuario puede restablecerla por email)
-      const generatedPassword = `ClickAgro_${Math.random().toString(36).slice(-8)}!${Date.now().toString(36)}`;
+      const randomToken = crypto.randomBytes(8).toString('base64url');
+      generatedPasswordForNewUser = `Agro${randomToken}!`;
 
       const { data: newUser, error: createUserError } = await supabaseAdmin.auth.admin.createUser({
         email: buyerEmail,
-        password: generatedPassword,
+        password: generatedPasswordForNewUser,
         email_confirm: true,
         user_metadata: {
           first_name: firstName || null,
@@ -204,39 +415,38 @@ export async function POST(request: Request) {
       userId = newUser.user.id;
       console.log(`[WEBHOOK_MP] Usuario creado exitosamente con ID: ${userId}`);
 
-      // Aseguramos perfil en public.profiles
-      await supabaseAdmin
-        .from('profiles')
-        .upsert({
+      await supabaseAdmin.from('profiles').upsert(
+        {
           id: userId,
           email: buyerEmail,
           full_name: buyerName,
           role: 'student',
-        }, { onConflict: 'id' });
+        },
+        { onConflict: 'id' }
+      );
     }
 
-    // 5. Registrar inscripciones (enrollments)
+    // 8. Registrar inscripciones (enrollments) para curso o combo
     if (comboId) {
-      console.log(`[WEBHOOK_MP] Registrando inscripción de combo ${comboId} para usuario ${userId}`);
+      console.log(
+        `[WEBHOOK_MP] Registrando inscripción de combo ${comboId} para usuario ${userId}`
+      );
 
-      // a) Registro maestro del combo
-      const { error: comboEnrollErr } = await supabaseAdmin
-        .from('enrollments')
-        .insert({
-          user_id: userId,
-          combo_id: comboId,
-          course_id: null,
-          payment_id: paymentIdStr,
-          payment_status: 'approved',
-          amount_paid: amountPaid,
-          coupon_id: couponId,
-        });
+      const { error: comboEnrollErr } = await supabaseAdmin.from('enrollments').insert({
+        user_id: userId,
+        combo_id: comboId,
+        course_id: null,
+        payment_id: paymentIdStr,
+        payment_status: 'approved',
+        amount_paid: amountPaid,
+        coupon_id: couponId,
+      });
 
       if (comboEnrollErr) {
         console.error('[WEBHOOK_MP] Error al registrar enrollment del combo:', comboEnrollErr);
+        throw comboEnrollErr;
       }
 
-      // b) Obtener todos los cursos que integran dicho combo y registrarlos individualmente
       const { data: comboCourses, error: ccErr } = await supabaseAdmin
         .from('combo_courses')
         .select('course_id')
@@ -251,7 +461,7 @@ export async function POST(request: Request) {
           combo_id: comboId,
           payment_id: paymentIdStr,
           payment_status: 'approved',
-          amount_paid: 0.00, // Marcado con 0.00 ya que el total fue asignado al combo
+          amount_paid: 0.0,
           coupon_id: couponId,
         }));
 
@@ -261,24 +471,27 @@ export async function POST(request: Request) {
 
         if (batchErr) {
           console.error('[WEBHOOK_MP] Error al registrar los cursos del combo:', batchErr);
+          throw batchErr;
         } else {
-          console.log(`[WEBHOOK_MP] ${individualEnrollments.length} cursos del combo vinculados al usuario con éxito.`);
+          console.log(
+            `[WEBHOOK_MP] ${individualEnrollments.length} cursos del combo vinculados al usuario con éxito.`
+          );
         }
       }
     } else if (courseId) {
-      console.log(`[WEBHOOK_MP] Registrando inscripción directa al curso ${courseId} para usuario ${userId}`);
+      console.log(
+        `[WEBHOOK_MP] Registrando inscripción directa al curso ${courseId} para usuario ${userId}`
+      );
 
-      const { error: courseEnrollErr } = await supabaseAdmin
-        .from('enrollments')
-        .insert({
-          user_id: userId,
-          course_id: courseId,
-          combo_id: null,
-          payment_id: paymentIdStr,
-          payment_status: 'approved',
-          amount_paid: amountPaid,
-          coupon_id: couponId,
-        });
+      const { error: courseEnrollErr } = await supabaseAdmin.from('enrollments').insert({
+        user_id: userId,
+        course_id: courseId,
+        combo_id: null,
+        payment_id: paymentIdStr,
+        payment_status: 'approved',
+        amount_paid: amountPaid,
+        coupon_id: couponId,
+      });
 
       if (courseEnrollErr) {
         console.error('[WEBHOOK_MP] Error al registrar enrollment del curso:', courseEnrollErr);
@@ -286,15 +499,15 @@ export async function POST(request: Request) {
       }
     }
 
-    // 6. Si se utilizó un cupón de descuento, incrementar el contador uses_count
+    // 9. Incrementar contador de usos del cupón si aplica
     if (couponId) {
       console.log(`[WEBHOOK_MP] Incrementando contador de uso para el cupón ID: ${couponId}`);
-      
+
       const { data: couponData } = await supabaseAdmin
         .from('coupons')
         .select('uses_count')
         .eq('id', couponId)
-        .single();
+        .maybeSingle();
 
       if (couponData) {
         const currentUses = couponData.uses_count || 0;
@@ -305,27 +518,28 @@ export async function POST(request: Request) {
       }
     }
 
-    // 7. Enviar Email Transaccional con Resend (Credenciales y enlace directo al aula)
+    // 10. Enviar email transaccional de bienvenida con Resend
     try {
+      const appBaseUrl = resolveAppBaseUrl(request);
       let productTitle = 'Programa en Academia Click Agro';
-      let classroomUrl = `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/dashboard`;
+      let classroomUrl = `${appBaseUrl}/dashboard`;
 
       if (courseId) {
         const { data: cData } = await supabaseAdmin
           .from('courses')
           .select('title, slug')
           .eq('id', courseId)
-          .single();
+          .maybeSingle();
         if (cData) {
           productTitle = cData.title;
-          classroomUrl = `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/dashboard/cursos/${cData.slug}`;
+          classroomUrl = `${appBaseUrl}/dashboard/cursos/${cData.slug}`;
         }
       } else if (comboId) {
         const { data: cbData } = await supabaseAdmin
           .from('combos')
           .select('title')
           .eq('id', comboId)
-          .single();
+          .maybeSingle();
         if (cbData) {
           productTitle = `Combo Especial: ${cbData.title}`;
         }
@@ -336,6 +550,7 @@ export async function POST(request: Request) {
         fullName: buyerName,
         courseOrComboTitle: productTitle,
         classroomUrl,
+        temporaryPassword: generatedPasswordForNewUser,
       });
     } catch (mailErr) {
       console.error('[WEBHOOK_MP] Error al enviar email transaccional:', mailErr);
@@ -343,15 +558,14 @@ export async function POST(request: Request) {
 
     console.log(`[WEBHOOK_MP] Pago ${paymentIdStr} procesado e inscripciones confirmadas.`);
 
-    // 8. Responder 200 OK inmediatamente a Mercado Pago
-    return NextResponse.json({ success: true, message: 'Pago procesado exitosamente' }, { status: 200 });
-
+    return NextResponse.json(
+      { success: true, received: true, message: 'Pago procesado exitosamente' },
+      { status: 200 }
+    );
   } catch (error: any) {
     console.error('[WEBHOOK_MP_CRITICAL_ERROR]', error);
-    // Respondemos con 200 para evitar loops infinitos de reintentos en errores lógicos,
-    // o 500 solo si deseamos que Mercado Pago reintente el envío más tarde.
     return NextResponse.json(
-      { error: 'Error interno en el webhook', details: error?.message || error },
+      { error: 'Error interno en el webhook', details: error?.message || String(error) },
       { status: 500 }
     );
   }

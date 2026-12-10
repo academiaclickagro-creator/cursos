@@ -37,7 +37,7 @@ function LoginContent() {
     try {
       const { data, error } = await supabaseBrowser.auth.signInWithPassword({
         email: email.trim().toLowerCase(),
-        password: password,
+        password,
       });
 
       if (error) {
