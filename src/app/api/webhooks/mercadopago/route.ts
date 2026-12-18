@@ -4,6 +4,7 @@ import { Payment } from 'mercadopago';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import {
   getMercadoPagoClient,
+  loadMercadoPagoSettings,
   MercadoPagoConfigError,
   resolveAppBaseUrl,
   verifyMercadoPagoWebhookSignature,
@@ -62,6 +63,8 @@ export async function POST(request: Request) {
       process.env.NODE_ENV !== 'production' && Boolean(body?._is_simulation);
 
     // 1. Validación de firma HMAC (x-signature + x-request-id + data.id) si MP_WEBHOOK_SECRET está configurado
+    // Sincroniza los secretos guardados en site_settings (mp_webhook_secret / mp_access_token).
+    await loadMercadoPagoSettings();
     if (!isDevSimulation) {
       const xSignature = request.headers.get('x-signature');
       const xRequestId = request.headers.get('x-request-id');

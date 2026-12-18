@@ -8,6 +8,7 @@ import {
   getAppUrlStatus,
   getMercadoPagoClient,
   getMercadoPagoStatus,
+  loadMercadoPagoSettings,
   MercadoPagoConfigError,
 } from '@/lib/mercadopago';
 
@@ -69,6 +70,8 @@ export async function POST(request: Request) {
     const buyerPhone = phone?.trim() || null;
 
     // 2. Verificar configuración activa de Mercado Pago antes de continuar
+    // Sincroniza las credenciales guardadas en site_settings (si las hay).
+    await loadMercadoPagoSettings();
     let mpClient;
     try {
       mpClient = getMercadoPagoClient();
@@ -78,7 +81,7 @@ export async function POST(request: Request) {
         return NextResponse.json(
           {
             error:
-              'La pasarela de Mercado Pago todavía no está configurada en el servidor. Cargá un MP_ACCESS_TOKEN válido para habilitar los pagos.',
+              'La pasarela de Mercado Pago todavía no está configurada en el servidor. Cargá un Access Token válido en Configuración Global › Pagos (Mercado Pago) o definí MP_ACCESS_TOKEN en el servidor.',
             code: configErr.code,
           },
           { status: 503 }

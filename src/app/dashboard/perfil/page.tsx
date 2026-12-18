@@ -18,6 +18,7 @@ import {
   DollarSign
 } from 'lucide-react';
 import { supabaseBrowser } from '@/lib/supabaseBrowser';
+import SecretInput from '@/components/ui/SecretInput';
 
 export default function StudentProfilePage() {
   const [activeTab, setActiveTab] = useState<'profile' | 'security' | 'purchases'>('profile');
@@ -349,30 +350,28 @@ export default function StudentProfilePage() {
 
             <form onSubmit={handleChangePassword} className="space-y-4 text-xs max-w-md">
               <div>
-                <label className="text-zinc-700 dark:text-zinc-300 font-semibold block mb-1.5">
-                  Nueva Contraseña *
-                </label>
-                <input
-                  type="password"
+                <SecretInput
+                  label="Nueva Contraseña *"
+                  labelClassName="text-zinc-700 dark:text-zinc-300 font-semibold block mb-1.5"
                   required
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="Mínimo 6 caracteres"
-                  className="w-full px-4 py-3 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-agro-500"
+                  autoComplete="new-password"
+                  className="pl-4 py-3 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-agro-500"
                 />
               </div>
 
               <div>
-                <label className="text-zinc-700 dark:text-zinc-300 font-semibold block mb-1.5">
-                  Confirmar Nueva Contraseña *
-                </label>
-                <input
-                  type="password"
+                <SecretInput
+                  label="Confirmar Nueva Contraseña *"
+                  labelClassName="text-zinc-700 dark:text-zinc-300 font-semibold block mb-1.5"
                   required
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Repite la contraseña"
-                  className="w-full px-4 py-3 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-agro-500"
+                  autoComplete="new-password"
+                  className="pl-4 py-3 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 text-sm text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-agro-500"
                 />
               </div>
 

@@ -78,8 +78,8 @@ La base de datos y el almacenamiento residen en Supabase (`https://kigeuajghtzzz
     - `id` (UUID, PK), `lesson_id` (FK -> `lessons.id`), `user_id` (FK -> `profiles.id`), `parent_id` (FK -> `comments.id` para respuestas anidadas), `content`, `created_at`.
 13. **`site_settings`**
     - `id` (UUID, PK), `key` (UNIQUE), `value`, `description`, `updated_at` (con trigger `on_site_settings_updated`).
-    - Claves estándar: `whatsapp_number`, `support_email`, `teacher_alert_email`, `resend_from_email`, `resend_api_key`, `is_maintenance_mode`, `pending_payment_message`, `maintenance_notice_message`.
-    - RLS: lectura pública para claves operativas (bloqueando `resend_api_key` para no-admins) y gestión total exclusiva para rol `admin`.
+    - Claves estándar: `whatsapp_number`, `support_email`, `teacher_alert_email`, `resend_from_email`, `resend_api_key`, `mp_public_key`, `mp_access_token`, `mp_webhook_secret`, `is_maintenance_mode`, `pending_payment_message`, `maintenance_notice_message`.
+    - RLS: lectura pública para claves operativas (bloqueando `resend_api_key`, `mp_access_token` y `mp_webhook_secret` para no-admins) y gestión total exclusiva para rol `admin`.
 14. **`course_access_tracking`** *(Nueva — migración `add_course_access_tracking.sql`)*
     - `id` (UUID, PK), `user_id` (FK -> `profiles.id`), `course_id` (FK -> `courses.id`), `first_accessed_at` (`TIMESTAMPTZ`), `expires_at` (`TIMESTAMPTZ`), `created_at`, `UNIQUE(user_id, course_id)`.
     - RLS habilitado para que cada alumno vea/gestione su propio tracking y admins/docentes tengan visibilidad total.
@@ -140,7 +140,7 @@ Protegido por [`src/app/admin/layout.tsx`](file:///d:/clickagro/src/app/admin/la
 
 #### Catálogo y Configuración
 - `GET /api/catalog`: Retorna cursos y combos publicados (con `combo_courses`) y normaliza `cover_image` a `image_url`.
-- `GET | PUT /api/settings`: Lectura pública de `site_settings` (ocultando `resend_api_key` si no es admin, con fallback seguro si faltara la tabla) y actualización con validaciones de formato para WhatsApp y correos.
+- `GET | PUT /api/settings`: Lectura pública de `site_settings` (ocultando las claves sensibles `resend_api_key`, `mp_access_token` y `mp_webhook_secret` (la `mp_public_key` es pública) si no es admin, con fallback seguro si faltara la tabla) y actualización con validaciones de formato para WhatsApp, correos y Access Token de Mercado Pago. Al guardar claves MP invalida la caché de credenciales de la pasarela.
 
 #### Checkout y Pagos
 - `POST /api/checkout/preference`: Valida `MP_ACCESS_TOKEN` mediante `getMercadoPagoClient()` (responde `503 MP_NOT_CONFIGURED` si falta o es placeholder), valida cupones (`ILIKE`, vencimiento, usos máximos), calcula monto final > 0, resuelve `user_id` (sesión JWT o perfil existente) y crea la preferencia Checkout Pro en Mercado Pago con `items`, `payer`, `metadata` (`user_id`, `course_id`, `combo_id`, `coupon_id`, `buyer_name`, `buyer_email`, `buyer_phone`), `back_urls` (`success`, `pending`, `failure`). Incluye `auto_return: 'approved'` y `notification_url` (`${baseUrl}/api/webhooks/mercadopago`) **únicamente** cuando `baseUrl` es HTTPS pública (omitiéndolos automáticamente en `http://localhost` / `127.0.0.1` para evitar rechazos de Mercado Pago en pruebas locales).
@@ -185,7 +185,7 @@ Protegido por [`src/app/admin/layout.tsx`](file:///d:/clickagro/src/app/admin/la
 ### 4.2 Librerías Internas (`src/lib/`)
 - `supabaseBrowser.ts`: Cliente Supabase para frontend con fallback de URL/Anon Key pública.
 - `supabaseAdmin.ts`: Cliente Service Role solo backend (`autoRefreshToken: false`, `persistSession: false`).
-- `mercadopago.ts`: Módulo centralizado de Mercado Pago: validación de `MP_ACCESS_TOKEN` (rechaza vacíos/placeholders con `MercadoPagoConfigError`), detección de modo (`production` `APP_USR-` vs `sandbox` `TEST-`), soporte opcional `MP_PUBLIC_KEY` / `MP_WEBHOOK_SECRET`, validación de URL pública HTTPS (`isPublicHttpsUrl`), resolución de URL base (`resolveAppBaseUrl` / `getAppUrlStatus`), diagnóstico seguro (`getMercadoPagoStatus`), factory `getMercadoPagoClient()` y verificador HMAC-SHA256 en tiempo constante (`verifyMercadoPagoWebhookSignature`).
+- `mercadopago.ts`: Módulo centralizado de Mercado Pago: resolución de credenciales con prioridad de `site_settings` (`mp_public_key`, `mp_access_token`, `mp_webhook_secret`, caché de 30 s cargada con `await loadMercadoPagoSettings()`) sobre variables de entorno, validación del token (rechaza vacíos/placeholders con `MercadoPagoConfigError`), detección de modo (`production` `APP_USR-` vs `sandbox` `TEST-`), soporte opcional `MP_PUBLIC_KEY` / `MP_WEBHOOK_SECRET`, validación de URL pública HTTPS (`isPublicHttpsUrl`), resolución de URL base (`resolveAppBaseUrl` / `getAppUrlStatus`), diagnóstico seguro (`getMercadoPagoStatus`), factory `getMercadoPagoClient()` y verificador HMAC-SHA256 en tiempo constante (`verifyMercadoPagoWebhookSignature`).
 - `resend.ts`: `getResendConfig()` (prioriza `site_settings` en Supabase sobre env vars) y plantillas HTML de correos transaccionales (`sendWelcomeStudentEmail`, `sendNewQuestionNotificationEmail`, etc.).
 - `useSiteSettings.ts`: Hook cliente con caché en memoria (TTL 30 s) y valores por defecto inmediatos para configuraciones del sitio.
 - `fileFormatUtils.ts`: Utilidad `detectFileType()` que clasifica y estiliza recursos en 9 categorías: `pdf`, `excel` (`.xlsx/.xls/.csv`), `doc`, `presentation`, `video`, `image`, `archive`, `geo` (`.shp/.kml/.kmz/.geojson/.json` — capas SIG/prescripciones) y `other`.
@@ -281,7 +281,7 @@ NEXT_PUBLIC_APP_URL=https://clickagro-cursos.vercel.app
 - Idempotencia en cobros de Mercado Pago mediante verificación de `payment_id` en `enrollments`, validación oficial contra la API de pagos y firma HMAC-SHA256 opcional/recomendada con `MP_WEBHOOK_SECRET`.
 - Restricción de `/api/checkout/simulate` en producción a administradores autenticados (`403` para usuarios no autorizados).
 - Control automático de caducidad a 4 meses desde el primer ingreso a clase (`course_access_tracking`).
-- Bloqueo de `resend_api_key` en respuestas públicas de `/api/settings` y políticas RLS de `site_settings`.
+- Bloqueo de `resend_api_key`, `mp_access_token` y `mp_webhook_secret` en respuestas públicas de `/api/settings` y políticas RLS de `site_settings`.
 
 ### 7.2 Pendientes Técnicos y Hardening Recomendado antes de Lanzamiento Comercial
 1. **Endurecimiento de autorización server-side en rutas administrativas:**

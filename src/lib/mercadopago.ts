@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { MercadoPagoConfig } from 'mercadopago';
+import { supabaseAdmin } from '@/lib/supabaseAdmin';
 
 export type MercadoPagoMode = 'production' | 'sandbox' | 'unknown' | 'unconfigured';
 
@@ -10,6 +11,7 @@ export interface MercadoPagoStatus {
   isLive: boolean;
   isPlaceholder: boolean;
   hasPublicKey: boolean;
+  publicKeyPreview: string;
   hasWebhookSecret: boolean;
   status: string;
   tokenPreview: string;
@@ -62,38 +64,144 @@ export function isMercadoPagoTokenPlaceholder(token?: string | null): boolean {
 }
 
 /**
- * Lee MP_ACCESS_TOKEN limpio desde variables de entorno del servidor.
+ * Overrides de credenciales persistidos en la tabla `site_settings`
+ * (`mp_public_key`, `mp_access_token` y `mp_webhook_secret`). Tienen prioridad
+ * sobre las variables de entorno cuando contienen un valor no vacío.
+ */
+interface MercadoPagoDbOverrides {
+  publicKey: string | null;
+  accessToken: string | null;
+  webhookSecret: string | null;
+}
+
+const MP_SETTINGS_CACHE_TTL_MS = 30_000;
+let mpDbOverrides: MercadoPagoDbOverrides | null = null;
+let mpDbLoadedAt = 0;
+
+/**
+ * Carga (con caché en memoria) las credenciales de Mercado Pago guardadas en
+ * `site_settings`. Debe invocarse de forma `await` al inicio de los endpoints
+ * que utilizan la pasarela, antes de llamar a los getters síncronos.
+ */
+export async function loadMercadoPagoSettings(
+  options: { force?: boolean } = {}
+): Promise<MercadoPagoDbOverrides> {
+  const force = options.force === true;
+  if (!force && mpDbOverrides && Date.now() - mpDbLoadedAt < MP_SETTINGS_CACHE_TTL_MS) {
+    return mpDbOverrides;
+  }
+
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('site_settings')
+      .select('key, value')
+      .in('key', ['mp_public_key', 'mp_access_token', 'mp_webhook_secret']);
+
+    if (error) throw error;
+
+    const map: Record<string, string> = {};
+    (data || []).forEach((row) => {
+      if (row?.key) map[row.key] = row.value;
+    });
+
+    mpDbOverrides = {
+      publicKey: (map.mp_public_key || '').trim() || null,
+      accessToken: (map.mp_access_token || '').trim() || null,
+      webhookSecret: (map.mp_webhook_secret || '').trim() || null,
+    };
+  } catch (err: any) {
+    // Tabla ausente o error transitorio: se conservan los últimos valores conocidos.
+    if (!mpDbOverrides) {
+      mpDbOverrides = { publicKey: null, accessToken: null, webhookSecret: null };
+    }
+    if (err?.code !== 'PGRST205') {
+      console.warn('[MP_SETTINGS] No se pudieron leer las credenciales de site_settings:', err?.message || err);
+    }
+  }
+
+  mpDbLoadedAt = Date.now();
+  return mpDbOverrides as MercadoPagoDbOverrides;
+}
+
+/**
+ * Invalida la caché local (se fuerza una recarga en el siguiente request).
+ */
+export function invalidateMercadoPagoSettings(): void {
+  mpDbLoadedAt = 0;
+}
+
+/**
+ * Lee MP_ACCESS_TOKEN limpio: prioriza `site_settings.mp_access_token`
+ * y hace fallback a la variable de entorno MP_ACCESS_TOKEN.
  */
 export function getMercadoPagoAccessToken(): string {
+  const dbToken = mpDbOverrides?.accessToken;
+  if (dbToken && !isMercadoPagoTokenPlaceholder(dbToken)) {
+    return dbToken;
+  }
   return (process.env.MP_ACCESS_TOKEN || '').trim();
 }
 
 /**
- * Lee la Public Key opcional de Mercado Pago (sin exponer jamás secretos).
+ * Lee la Public Key de Mercado Pago (campo no secreto, expuesto en el navegador).
+ * Prioriza `site_settings.mp_public_key` y hace fallback a las variables de entorno.
  */
 export function getMercadoPagoPublicKey(): string | null {
-  const key = (process.env.NEXT_PUBLIC_MP_PUBLIC_KEY || process.env.MP_PUBLIC_KEY || '').trim();
-  if (!key || isMercadoPagoTokenPlaceholder(key)) {
-    return null;
+  const candidates = [
+    mpDbOverrides?.publicKey,
+    process.env.NEXT_PUBLIC_MP_PUBLIC_KEY,
+    process.env.MP_PUBLIC_KEY,
+  ];
+
+  for (const candidate of candidates) {
+    const key = (candidate || '').trim();
+    if (key && !isMercadoPagoTokenPlaceholder(key)) {
+      return key;
+    }
   }
-  return key;
+
+  return null;
+}
+
+/**
+ * Valida el formato de un Access Token o Public Key de Mercado Pago:
+ * debe comenzar con `TEST-` o `APP_USR-` y tener al menos 20 caracteres.
+ * (También acepta el separador alternativo `APP-USR-` por si el panel lo muestra así.)
+ */
+export function isValidMercadoPagoCredential(value?: string | null): boolean {
+  const trimmed = (value || '').trim();
+  if (trimmed.length < 20) return false;
+  if (/placeholder|cambiar|reemplazar|tu_|changeme/i.test(trimmed)) return false;
+  const upper = trimmed.toUpperCase();
+  return (
+    upper.startsWith('TEST-') ||
+    upper.startsWith('APP_USR-') ||
+    upper.startsWith('APP-USR-')
+  );
 }
 
 /**
  * Lee el secreto de firma HMAC del webhook si está configurado.
+ * Prioriza `site_settings.mp_webhook_secret` y hace fallback a MP_WEBHOOK_SECRET.
  */
 export function getMercadoPagoWebhookSecret(): string | null {
-  const secret = (process.env.MP_WEBHOOK_SECRET || '').trim();
-  if (!secret) return null;
-  const lower = secret.toLowerCase();
-  if (
-    lower.includes('tu_webhook_secret') ||
-    lower.includes('tu-webhook-secret') ||
-    lower.includes('placeholder')
-  ) {
-    return null;
+  const candidates = [mpDbOverrides?.webhookSecret, process.env.MP_WEBHOOK_SECRET];
+
+  for (const candidate of candidates) {
+    const secret = (candidate || '').trim();
+    if (!secret) continue;
+    const lower = secret.toLowerCase();
+    if (
+      lower.includes('tu_webhook_secret') ||
+      lower.includes('tu-webhook-secret') ||
+      lower.includes('placeholder')
+    ) {
+      continue;
+    }
+    return secret;
   }
-  return secret;
+
+  return null;
 }
 
 /**
@@ -104,8 +212,9 @@ export function detectMercadoPagoMode(token?: string | null): MercadoPagoMode {
     return 'unconfigured';
   }
   const trimmed = token.trim();
-  if (trimmed.startsWith('APP_USR-')) return 'production';
-  if (trimmed.startsWith('TEST-')) return 'sandbox';
+  const upper = trimmed.toUpperCase();
+  if (upper.startsWith('APP_USR-') || upper.startsWith('APP-USR-')) return 'production';
+  if (upper.startsWith('TEST-')) return 'sandbox';
   return 'unknown';
 }
 
@@ -121,6 +230,15 @@ export function getMercadoPagoStatus(): MercadoPagoStatus {
   const isSandbox = mode === 'sandbox';
   const hasPublicKey = Boolean(getMercadoPagoPublicKey());
   const hasWebhookSecret = Boolean(getMercadoPagoWebhookSecret());
+
+  const rawPublicKey = getMercadoPagoPublicKey();
+  let publicKeyPreview = 'No configurada';
+  if (rawPublicKey) {
+    publicKeyPreview =
+      rawPublicKey.length > 14
+        ? `${rawPublicKey.slice(0, 9)}••••${rawPublicKey.slice(-4)}`
+        : '••••';
+  }
 
   let status = 'Sin configurar';
   if (configured) {
@@ -151,6 +269,7 @@ export function getMercadoPagoStatus(): MercadoPagoStatus {
     isLive,
     isPlaceholder,
     hasPublicKey,
+    publicKeyPreview,
     hasWebhookSecret,
     status,
     tokenPreview,
@@ -344,7 +463,7 @@ export function getMercadoPagoClient(): MercadoPagoConfig {
   const token = getMercadoPagoAccessToken();
   if (!token || isMercadoPagoTokenPlaceholder(token)) {
     throw new MercadoPagoConfigError(
-      'Mercado Pago no está configurado: falta definir un MP_ACCESS_TOKEN válido (TEST-... o APP_USR-...) en las variables de entorno del servidor.',
+      'Mercado Pago no está configurado: falta definir un Access Token válido (TEST-... o APP_USR-...) en Configuración Global › Pagos (Mercado Pago) o en la variable MP_ACCESS_TOKEN del servidor.',
       'MP_NOT_CONFIGURED'
     );
   }

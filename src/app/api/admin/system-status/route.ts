@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
-import { getAppUrlStatus, getMercadoPagoStatus } from '@/lib/mercadopago';
+import { getAppUrlStatus, getMercadoPagoStatus, loadMercadoPagoSettings } from '@/lib/mercadopago';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,6 +53,8 @@ export async function GET(req: NextRequest) {
   }
 
   // 2. Verificación Mercado Pago (centralizada y sin exponer secretos)
+  // Refresca las credenciales guardadas en site_settings para reflejar cambios recientes.
+  await loadMercadoPagoSettings({ force: true });
   const mpStatus = getMercadoPagoStatus();
 
   // 3. Verificación Resend
@@ -111,6 +113,7 @@ export async function GET(req: NextRequest) {
         isLive: mpStatus.isLive,
         isPlaceholder: mpStatus.isPlaceholder,
         hasPublicKey: mpStatus.hasPublicKey,
+        publicKeyPreview: mpStatus.publicKeyPreview,
         hasWebhookSecret: mpStatus.hasWebhookSecret,
         webhookUrl,
         webhookEnabledInPreference: appUrlStatus.isPublicHttps,

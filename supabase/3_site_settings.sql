@@ -26,7 +26,7 @@ CREATE POLICY "site_settings_public_read"
   ON public.site_settings
   FOR SELECT
   USING (
-    key NOT IN ('resend_api_key')
+    key NOT IN ('resend_api_key', 'mp_access_token', 'mp_webhook_secret')
     OR EXISTS (
       SELECT 1 FROM public.profiles
       WHERE public.profiles.id = auth.uid()
@@ -100,6 +100,21 @@ VALUES
     'resend_api_key',
     '',
     'API Key oficial de Resend (re_...). Si está vacía, se utiliza la variable de entorno RESEND_API_KEY'
+  ),
+  (
+    'mp_public_key',
+    '',
+    'Public Key de Mercado Pago (TEST-... o APP_USR-...). Si está vacía, se utiliza la variable de entorno NEXT_PUBLIC_MP_PUBLIC_KEY'
+  ),
+  (
+    'mp_access_token',
+    '',
+    'Access Token de Mercado Pago (TEST-... o APP_USR-...). Si está vacío, se utiliza la variable de entorno MP_ACCESS_TOKEN'
+  ),
+  (
+    'mp_webhook_secret',
+    '',
+    'Secreto de firma HMAC de webhooks de Mercado Pago. Si está vacío, se utiliza la variable de entorno MP_WEBHOOK_SECRET'
   ),
   (
     'is_maintenance_mode',

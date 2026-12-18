@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { isValidMercadoPagoCredential } from '@/lib/mercadopago';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,6 +35,23 @@ const DEFAULT_SITE_SETTINGS: Record<string, { value: string; description: string
     description: 'API Key de Resend (re_...). Si está vacía se utiliza RESEND_API_KEY del servidor',
     isSecret: true,
   },
+  mp_public_key: {
+    value: '',
+    description:
+      'Public Key de Mercado Pago (TEST-... o APP_USR-...). Si está vacía se utiliza NEXT_PUBLIC_MP_PUBLIC_KEY del servidor',
+  },
+  mp_access_token: {
+    value: '',
+    description:
+      'Access Token de Mercado Pago (TEST-... o APP_USR-...). Si está vacío se utiliza MP_ACCESS_TOKEN del servidor',
+    isSecret: true,
+  },
+  mp_webhook_secret: {
+    value: '',
+    description:
+      'Secreto de firma HMAC de webhooks de Mercado Pago (x-signature). Si está vacío se utiliza MP_WEBHOOK_SECRET del servidor',
+    isSecret: true,
+  },
   is_maintenance_mode: {
     value: 'false',
     description: 'Activa o desactiva la pantalla global de mantenimiento (true o false)',
@@ -54,8 +72,13 @@ const DEFAULT_SITE_SETTINGS: Record<string, { value: string; description: string
  * GET /api/settings
  * Endpoint público y accesible para que el frontend (WhatsAppButton, Footer, Checkout)
  * consuma las variables operativas en tiempo real.
- * Por seguridad, resend_api_key solo se devuelve si se valida rol de admin o en desarrollo.
+ * Por seguridad, las claves sensibles (isSecret) solo se devuelven a administradores.
  */
+const SECRET_SETTING_KEYS = new Set(
+  Object.entries(DEFAULT_SITE_SETTINGS)
+    .filter(([, item]) => item.isSecret)
+    .map(([key]) => key)
+);
 export async function GET(req: NextRequest) {
   try {
     const searchParams = req.nextUrl.searchParams;
@@ -122,7 +145,7 @@ export async function GET(req: NextRequest) {
 
     rawList.forEach((row) => {
       if (row.key) {
-        if (row.key === 'resend_api_key' && !isAdmin) {
+        if (SECRET_SETTING_KEYS.has(row.key) && !isAdmin) {
           settingsMap[row.key] = ''; // Protegido contra consultas no autorizadas
         } else {
           settingsMap[row.key] = row.value;
@@ -224,6 +247,44 @@ export async function PUT(req: NextRequest) {
       );
     }
 
+    // 3. Mercado Pago: Access Token y Public Key deben tener el prefijo oficial
+    if (settings.mp_access_token && !isValidMercadoPagoCredential(String(settings.mp_access_token))) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            'El Access Token de Mercado Pago debe comenzar con "TEST-" (sandbox) o "APP_USR-" (producción) y tener al menos 20 caracteres.',
+        },
+        { status: 400 }
+      );
+    }
+
+    if (settings.mp_public_key && !isValidMercadoPagoCredential(String(settings.mp_public_key))) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            'La Public Key de Mercado Pago debe comenzar con "TEST-" o "APP_USR-" y tener al menos 20 caracteres.',
+        },
+        { status: 400 }
+      );
+    }
+
+    // 4. Mercado Pago: secreto HMAC del webhook (opcional)
+    if (settings.mp_webhook_secret) {
+      const secret = String(settings.mp_webhook_secret).trim();
+      if (secret.length < 16 || /placeholder|tu_webhook|cambiar/i.test(secret)) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              'El secreto de firma del webhook debe tener al menos 16 caracteres y no puede ser un valor de plantilla.',
+          },
+          { status: 400 }
+        );
+      }
+    }
+
     // Preparar filas para upsert en site_settings
     const rowsToUpsert = Object.entries(settings).map(([key, val]) => {
       const stringValue = typeof val === 'boolean' ? String(val) : String(val ?? '');
@@ -251,6 +312,13 @@ export async function PUT(req: NextRequest) {
         }, { status: 409 });
       }
       throw error;
+    }
+
+    // Refresca la caché de credenciales de Mercado Pago para que los próximos
+    // requests (checkout, webhooks, diagnóstico) utilicen los valores recién guardados.
+    if ('mp_access_token' in settings || 'mp_webhook_secret' in settings || 'mp_public_key' in settings) {
+      const { invalidateMercadoPagoSettings } = await import('@/lib/mercadopago');
+      invalidateMercadoPagoSettings();
     }
 
     return NextResponse.json({

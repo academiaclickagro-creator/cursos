@@ -21,14 +21,13 @@ import {
   Clock,
   Sparkles,
   Radio,
-  Eye,
-  EyeOff,
   Zap,
   CheckCheck
 } from 'lucide-react';
 import { supabaseBrowser } from '@/lib/supabaseBrowser';
+import SecretInput from '@/components/ui/SecretInput';
 
-type TabType = 'contact' | 'resend' | 'business' | 'system';
+type TabType = 'contact' | 'resend' | 'payments' | 'business' | 'system';
 
 interface SystemStatus {
   timestamp: string;
@@ -53,6 +52,7 @@ interface SystemStatus {
       isLive: boolean;
       isPlaceholder?: boolean;
       hasPublicKey?: boolean;
+      publicKeyPreview?: string;
       hasWebhookSecret?: boolean;
       webhookUrl?: string;
       webhookEnabledInPreference?: boolean;
@@ -102,7 +102,11 @@ export default function AdminConfiguracionPage() {
   // Resend
   const [resendApiKey, setResendApiKey] = useState('');
   const [resendFromEmail, setResendFromEmail] = useState('Academia Click Agro <notificaciones@clickagro.com.ar>');
-  const [showResendKey, setShowResendKey] = useState(false);
+
+  // Mercado Pago (claves guardadas en site_settings)
+  const [mpPublicKey, setMpPublicKey] = useState('');
+  const [mpAccessToken, setMpAccessToken] = useState('');
+  const [mpWebhookSecret, setMpWebhookSecret] = useState('');
 
   // Negocio y Leyendas
   const [pendingPaymentMessage, setPendingPaymentMessage] = useState(
@@ -119,6 +123,9 @@ export default function AdminConfiguracionPage() {
     supportEmail?: string;
     teacherAlertEmail?: string;
     resendApiKey?: string;
+    mpPublicKey?: string;
+    mpAccessToken?: string;
+    mpWebhookSecret?: string;
   }>({});
 
   // Diagnóstico del Sistema
@@ -161,6 +168,9 @@ export default function AdminConfiguracionPage() {
           if (s.teacher_alert_email) setTeacherAlertEmail(s.teacher_alert_email);
           if (s.resend_from_email) setResendFromEmail(s.resend_from_email);
           if (s.resend_api_key !== undefined) setResendApiKey(s.resend_api_key);
+          if (s.mp_public_key !== undefined) setMpPublicKey(s.mp_public_key);
+          if (s.mp_access_token !== undefined) setMpAccessToken(s.mp_access_token);
+          if (s.mp_webhook_secret !== undefined) setMpWebhookSecret(s.mp_webhook_secret);
           if (s.pending_payment_message) setPendingPaymentMessage(s.pending_payment_message);
           if (s.maintenance_notice_message) setMaintenanceNoticeMessage(s.maintenance_notice_message);
           if (s.is_maintenance_mode !== undefined) {
@@ -204,6 +214,9 @@ export default function AdminConfiguracionPage() {
       supportEmail?: string;
       teacherAlertEmail?: string;
       resendApiKey?: string;
+      mpPublicKey?: string;
+      mpAccessToken?: string;
+      mpWebhookSecret?: string;
     } = {};
 
     // Teléfono: solo dígitos, longitud entre 8 y 16
@@ -228,6 +241,36 @@ export default function AdminConfiguracionPage() {
       errors.resendApiKey = 'Las API Keys de Resend comienzan con el prefijo "re_" (ej: re_12345678...).';
     }
 
+    // Access Token / Public Key de Mercado Pago (opcionales: si se completan deben ser válidos)
+    const mpPrefixOk = (value: string) => {
+      if (value.length < 20) return false;
+      if (/placeholder|cambiar|reemplazar|tu_|changeme/i.test(value)) return false;
+      const upper = value.toUpperCase();
+      return (
+        upper.startsWith('TEST-') ||
+        upper.startsWith('APP_USR-') ||
+        upper.startsWith('APP-USR-')
+      );
+    };
+
+    const mpToken = mpAccessToken.trim();
+    if (mpToken !== '' && !mpPrefixOk(mpToken)) {
+      errors.mpAccessToken =
+        'El Access Token debe comenzar con "TEST-" (sandbox) o "APP_USR-" (producción) y tener al menos 20 caracteres.';
+    }
+
+    const mpPubKey = mpPublicKey.trim();
+    if (mpPubKey !== '' && !mpPrefixOk(mpPubKey)) {
+      errors.mpPublicKey =
+        'La Public Key debe comenzar con "TEST-" o "APP_USR-" y tener al menos 20 caracteres.';
+    }
+
+    // Secreto de firma del webhook (opcional)
+    const mpSecret = mpWebhookSecret.trim();
+    if (mpSecret !== '' && (mpSecret.length < 16 || /placeholder|tu_webhook|cambiar/i.test(mpSecret))) {
+      errors.mpWebhookSecret = 'El secreto del webhook debe tener al menos 16 caracteres y no puede ser un valor de plantilla.';
+    }
+
     setValidationErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -250,6 +293,9 @@ export default function AdminConfiguracionPage() {
           teacher_alert_email: teacherAlertEmail.trim(),
           resend_from_email: resendFromEmail.trim(),
           resend_api_key: resendApiKey.trim(),
+          mp_public_key: mpPublicKey.trim(),
+          mp_access_token: mpAccessToken.trim(),
+          mp_webhook_secret: mpWebhookSecret.trim(),
           is_maintenance_mode: isMaintenanceMode ? 'true' : 'false',
           pending_payment_message: pendingPaymentMessage.trim(),
           maintenance_notice_message: maintenanceNoticeMessage.trim(),
@@ -348,7 +394,7 @@ ALTER TABLE public.site_settings ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "site_settings_public_read" ON public.site_settings;
 CREATE POLICY "site_settings_public_read" ON public.site_settings FOR SELECT
 USING (
-  key NOT IN ('resend_api_key')
+  key NOT IN ('resend_api_key', 'mp_access_token', 'mp_webhook_secret')
   OR EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
 );
 
@@ -407,7 +453,7 @@ ON CONFLICT (key) DO NOTHING;`;
             Configuración Global del Sistema
           </h1>
           <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 mt-1">
-            Gestiona WhatsApp, correos de atención, credenciales de Resend y parámetros del negocio sin tocar código.
+            Gestiona WhatsApp, correos de atención, credenciales de Resend y Mercado Pago y parámetros del negocio sin tocar código.
           </p>
         </div>
 
@@ -470,6 +516,18 @@ ON CONFLICT (key) DO NOTHING;`;
         </button>
 
         <button
+          onClick={() => setActiveTab('payments')}
+          className={`flex items-center gap-2.5 px-4 sm:px-5 py-3 text-xs font-bold border-b-2 whitespace-nowrap transition-all ${
+            activeTab === 'payments'
+              ? 'border-agro-500 text-agro-600 dark:text-agro-400 bg-agro-50/50 dark:bg-agro-950/20 rounded-t-xl'
+              : 'border-transparent text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+          }`}
+        >
+          <CreditCard className="w-4 h-4" />
+          <span>3. Pagos (Mercado Pago)</span>
+        </button>
+
+        <button
           onClick={() => setActiveTab('business')}
           className={`flex items-center gap-2.5 px-4 sm:px-5 py-3 text-xs font-bold border-b-2 whitespace-nowrap transition-all ${
             activeTab === 'business'
@@ -478,7 +536,7 @@ ON CONFLICT (key) DO NOTHING;`;
           }`}
         >
           <Sparkles className="w-4 h-4" />
-          <span>3. Negocio & Leyendas</span>
+          <span>4. Negocio & Leyendas</span>
         </button>
 
         <button
@@ -490,7 +548,7 @@ ON CONFLICT (key) DO NOTHING;`;
           }`}
         >
           <Server className="w-4 h-4" />
-          <span>4. Estado del Sistema</span>
+          <span>5. Estado del Sistema</span>
           {systemStatus && (
             <span
               className={`w-2 h-2 rounded-full ${
@@ -771,47 +829,31 @@ ON CONFLICT (key) DO NOTHING;`;
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-2">
                   
                   {/* Campo: RESEND_API_KEY */}
-                  <div className="space-y-2">
-                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                      Resend API Key (`re_...`)
-                    </label>
-                    <div className="relative">
-                      <input
-                        type={showResendKey ? 'text' : 'password'}
-                        value={resendApiKey}
-                        onChange={(e) => {
-                          setResendApiKey(e.target.value);
-                          if (validationErrors.resendApiKey) {
-                            setValidationErrors((prev) => ({ ...prev, resendApiKey: undefined }));
-                          }
-                        }}
-                        placeholder="re_12345678_abcdef..."
-                        className={`w-full pr-10 pl-4 py-2.5 rounded-xl border ${
-                          validationErrors.resendApiKey
-                            ? 'border-red-500 focus:ring-red-500/20'
-                            : 'border-zinc-200 dark:border-zinc-700 focus:border-agro-500 focus:ring-agro-500/20'
-                        } bg-zinc-50/50 dark:bg-zinc-800/50 text-xs sm:text-sm font-mono text-zinc-900 dark:text-white outline-none focus:ring-4 transition-all`}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowResendKey(!showResendKey)}
-                        className="absolute inset-y-0 right-0 pr-3 flex items-center text-zinc-400 hover:text-zinc-200"
-                        title={showResendKey ? 'Ocultar API Key' : 'Mostrar API Key'}
-                      >
-                        {showResendKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
-                    {validationErrors.resendApiKey ? (
-                      <p className="text-[11px] text-red-500 font-semibold flex items-center gap-1">
-                        <AlertCircle className="w-3 h-3" />
-                        <span>{validationErrors.resendApiKey}</span>
-                      </p>
-                    ) : (
-                      <p className="text-[11px] text-zinc-400">
-                        Si dejas este campo vacío, la plataforma utilizará automáticamente el valor de <code className="font-mono text-[10px]">process.env.RESEND_API_KEY</code>.
-                      </p>
-                    )}
-                  </div>
+                  <SecretInput
+                    label="Resend API Key (`re_...`)"
+                    value={resendApiKey}
+                    onChange={(e) => {
+                      setResendApiKey(e.target.value);
+                      if (validationErrors.resendApiKey) {
+                        setValidationErrors((prev) => ({ ...prev, resendApiKey: undefined }));
+                      }
+                    }}
+                    placeholder="re_12345678_abcdef..."
+                    autoComplete="off"
+                    spellCheck={false}
+                    error={validationErrors.resendApiKey || null}
+                    className={`pl-4 py-2.5 rounded-xl border ${
+                      validationErrors.resendApiKey
+                        ? 'border-red-500 focus:ring-red-500/20'
+                        : 'border-zinc-200 dark:border-zinc-700 focus:border-agro-500 focus:ring-agro-500/20'
+                    } bg-zinc-50/50 dark:bg-zinc-800/50 text-xs sm:text-sm font-mono text-zinc-900 dark:text-white outline-none focus:ring-4 transition-all`}
+                    hint={
+                      <>
+                        Si dejas este campo vacío, la plataforma utilizará automáticamente el valor de{' '}
+                        <code className="font-mono text-[10px]">process.env.RESEND_API_KEY</code>.
+                      </>
+                    }
+                  />
 
                   {/* Campo: resend_from_email */}
                   <div className="space-y-2">
@@ -869,7 +911,177 @@ ON CONFLICT (key) DO NOTHING;`;
           )}
 
           {/* ============================================================== */}
-          {/* TAB 3: NEGOCIO & LEYENDAS                                      */}
+          {/* TAB 3: PAGOS (MERCADO PAGO)                                    */}
+          {/* ============================================================== */}
+          {activeTab === 'payments' && (
+            <div className="space-y-6">
+              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 sm:p-8 shadow-sm space-y-6">
+                <div>
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400 mb-1">
+                    <CreditCard className="w-4 h-4" />
+                    <span>Pasarela de Cobros</span>
+                  </div>
+                  <h3 className="text-lg font-bold text-zinc-900 dark:text-white">
+                    Credenciales de Mercado Pago
+                  </h3>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 max-w-3xl leading-relaxed">
+                    Mercado Pago entrega <strong>dos claves distintas</strong>: la{' '}
+                    <strong>Public Key</strong> (pública, identifica tu cuenta en el navegador) y el{' '}
+                    <strong>Access Token</strong> (privada, firma pagos y consulta la API), más el
+                    secreto de firma <strong>HMAC</strong> del webhook. Pega cada una en su campo —
+                    usa el ojito para visualizar lo ingresado. Si los dejas vacíos, la plataforma
+                    utiliza las variables de entorno del servidor (
+                    <code className="text-[11px] bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded font-mono">
+                      NEXT_PUBLIC_MP_PUBLIC_KEY
+                    </code>
+                    ,{' '}
+                    <code className="text-[11px] bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded font-mono">
+                      MP_ACCESS_TOKEN
+                    </code>
+                    ,{' '}
+                    <code className="text-[11px] bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded font-mono">
+                      MP_WEBHOOK_SECRET
+                    </code>
+                    ).
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 pt-2">
+                  {/* Campo: mp_public_key */}
+                  <SecretInput
+                    label="Public Key (`TEST-...` o `APP_USR-...`)"
+                    value={mpPublicKey}
+                    onChange={(e) => {
+                      setMpPublicKey(e.target.value);
+                      if (validationErrors.mpPublicKey) {
+                        setValidationErrors((prev) => ({ ...prev, mpPublicKey: undefined }));
+                      }
+                    }}
+                    placeholder="APP_USR-1234567890-abcdef..."
+                    autoComplete="off"
+                    spellCheck={false}
+                    error={validationErrors.mpPublicKey || null}
+                    className={`pl-4 py-2.5 rounded-xl border ${
+                      validationErrors.mpPublicKey
+                        ? 'border-red-500 focus:ring-red-500/20'
+                        : 'border-zinc-200 dark:border-zinc-700 focus:border-agro-500 focus:ring-agro-500/20'
+                    } bg-zinc-50/50 dark:bg-zinc-800/50 text-xs sm:text-sm font-mono text-zinc-900 dark:text-white outline-none focus:ring-4 transition-all`}
+                    hint={
+                      <>
+                        Es la clave <strong>pública</strong> del panel de Mercado Pago. Es un valor
+                        distinto al Access Token.
+                      </>
+                    }
+                  />
+
+                  {/* Campo: mp_access_token */}
+                  <SecretInput
+                    label="Access Token (`TEST-...` o `APP_USR-...`)"
+                    value={mpAccessToken}
+                    onChange={(e) => {
+                      setMpAccessToken(e.target.value);
+                      if (validationErrors.mpAccessToken) {
+                        setValidationErrors((prev) => ({ ...prev, mpAccessToken: undefined }));
+                      }
+                    }}
+                    placeholder="APP_USR-1234567890-abcdef..."
+                    autoComplete="off"
+                    spellCheck={false}
+                    error={validationErrors.mpAccessToken || null}
+                    className={`pl-4 py-2.5 rounded-xl border ${
+                      validationErrors.mpAccessToken
+                        ? 'border-red-500 focus:ring-red-500/20'
+                        : 'border-zinc-200 dark:border-zinc-700 focus:border-agro-500 focus:ring-agro-500/20'
+                    } bg-zinc-50/50 dark:bg-zinc-800/50 text-xs sm:text-sm font-mono text-zinc-900 dark:text-white outline-none focus:ring-4 transition-all`}
+                    hint={
+                      <>
+                        Clave <strong>privada</strong> que firma los pagos. Prefijo{' '}
+                        <strong>APP_USR-</strong> en producción y <strong>TEST-</strong> en
+                        sandbox. Nunca se muestra en el diagnóstico.
+                      </>
+                    }
+                  />
+
+                  {/* Campo: mp_webhook_secret */}
+                  <SecretInput
+                    label="Secreto de Firma Webhook (HMAC)"
+                    value={mpWebhookSecret}
+                    onChange={(e) => {
+                      setMpWebhookSecret(e.target.value);
+                      if (validationErrors.mpWebhookSecret) {
+                        setValidationErrors((prev) => ({ ...prev, mpWebhookSecret: undefined }));
+                      }
+                    }}
+                    placeholder="Secreto configurado en Mercado Pago › Webhooks"
+                    autoComplete="off"
+                    spellCheck={false}
+                    error={validationErrors.mpWebhookSecret || null}
+                    className={`pl-4 py-2.5 rounded-xl border ${
+                      validationErrors.mpWebhookSecret
+                        ? 'border-red-500 focus:ring-red-500/20'
+                        : 'border-zinc-200 dark:border-zinc-700 focus:border-agro-500 focus:ring-agro-500/20'
+                    } bg-zinc-50/50 dark:bg-zinc-800/50 text-xs sm:text-sm font-mono text-zinc-900 dark:text-white outline-none focus:ring-4 transition-all`}
+                    hint={
+                      <>
+                        Se usa para validar el header <code className="font-mono text-[10px]">x-signature</code>{' '}
+                        que envía Mercado Pago al webhook de notificaciones.
+                      </>
+                    }
+                  />
+                </div>
+
+                {/* Estado actual de la pasarela */}
+                <div className="p-5 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800/80 space-y-3">
+                  <h4 className="text-xs font-bold text-zinc-900 dark:text-white flex items-center gap-2">
+                    <Zap className="w-3.5 h-3.5 text-blue-500" />
+                    <span>Estado de la Pasarela</span>
+                  </h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                    <div className="flex items-center justify-between sm:block gap-2">
+                      <span className="text-zinc-500 dark:text-zinc-400 block">Estado:</span>
+                      <span className="font-bold text-zinc-800 dark:text-zinc-200">
+                        {systemStatus?.services.mercadopago.status || 'Verificando...'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between sm:block gap-2">
+                      <span className="text-zinc-500 dark:text-zinc-400 block">Public Key:</span>
+                      <span className="font-mono text-zinc-700 dark:text-zinc-300">
+                        {systemStatus?.services.mercadopago.publicKeyPreview ||
+                          (systemStatus?.services.mercadopago.hasPublicKey ? 'Configurada' : 'Sin clave')}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between sm:block gap-2">
+                      <span className="text-zinc-500 dark:text-zinc-400 block">Access Token:</span>
+                      <span className="font-mono text-zinc-700 dark:text-zinc-300">
+                        {systemStatus?.services.mercadopago.tokenPreview || 'Sin clave'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between sm:block gap-2">
+                      <span className="text-zinc-500 dark:text-zinc-400 block">Firma Webhook:</span>
+                      <span
+                        className={`font-semibold ${
+                          systemStatus?.services.mercadopago.hasWebhookSecret
+                            ? 'text-emerald-500'
+                            : 'text-amber-500'
+                        }`}
+                      >
+                        {systemStatus?.services.mercadopago.hasWebhookSecret
+                          ? '✓ Activa'
+                          : 'Opcional / Sin definir'}
+                      </span>
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                    Guarda los cambios y pulsa <strong>Diagnóstico</strong> para ver reflejados los
+                    valores recién cargados.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* TAB 4: NEGOCIO & LEYENDAS                                      */}
           {/* ============================================================== */}
           {activeTab === 'business' && (
             <div className="space-y-8">
@@ -983,7 +1195,7 @@ ON CONFLICT (key) DO NOTHING;`;
           )}
 
           {/* ============================================================== */}
-          {/* TAB 4: ESTADO DEL SISTEMA                                      */}
+          {/* TAB 5: ESTADO DEL SISTEMA                                      */}
           {/* ============================================================== */}
           {activeTab === 'system' && (
             <div className="space-y-6">
