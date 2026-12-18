@@ -14,8 +14,11 @@ import {
   CheckCircle2,
   Plus,
   Video,
-  Play
+  Play,
+  Link2,
+  GraduationCap
 } from 'lucide-react';
+import { detectFileType, suggestTitleFromUrl } from '@/lib/fileFormatUtils';
 
 export interface UploadedFileItem {
   id?: string;
@@ -42,11 +45,25 @@ export function formatFileSize(bytes?: number | string): string {
 /**
  * Detecta si un archivo o URL corresponde a un tipo específico
  */
-export function getFileTypeBadge(fileNameOrUrl: string, mimeType?: string) {
-  const lower = (fileNameOrUrl || '').toLowerCase();
-  const isExcel = lower.endsWith('.xlsx') || lower.endsWith('.xls') || lower.endsWith('.csv') || (mimeType && mimeType.includes('sheet'));
-  const isPdf = lower.endsWith('.pdf') || (mimeType && mimeType.includes('pdf'));
-  const isImage = lower.endsWith('.png') || lower.endsWith('.jpg') || lower.endsWith('.jpeg') || lower.endsWith('.webp') || (mimeType && mimeType.startsWith('image/'));
+export function getFileTypeBadge(fileNameOrUrl: string, mimeType?: string, url?: string) {
+  const detected = detectFileType(fileNameOrUrl, url);
+  if (detected.isExternalLink || detected.category === 'link') {
+    const isClassroom = detected.extension === 'CLASSROOM';
+    return {
+      type: 'link',
+      label: detected.label,
+      icon: isClassroom ? GraduationCap : Link2,
+      colorClass: isClassroom
+        ? 'text-emerald-600 bg-emerald-500/10 border-emerald-500/25'
+        : 'text-sky-500 bg-sky-500/10 border-sky-500/20',
+      isExternalLink: true,
+    };
+  }
+
+  const lower = `${fileNameOrUrl || ''} ${url || ''}`.toLowerCase();
+  const isExcel = lower.includes('.xlsx') || lower.includes('.xls') || lower.includes('.csv') || (mimeType && mimeType.includes('sheet'));
+  const isPdf = lower.includes('.pdf') || (mimeType && mimeType.includes('pdf'));
+  const isImage = lower.includes('.png') || lower.includes('.jpg') || lower.includes('.jpeg') || lower.includes('.webp') || (mimeType && mimeType.startsWith('image/'));
 
   if (isExcel) {
     return {
@@ -54,6 +71,7 @@ export function getFileTypeBadge(fileNameOrUrl: string, mimeType?: string) {
       label: 'Excel / Planilla',
       icon: FileSpreadsheet,
       colorClass: 'text-emerald-500 bg-emerald-500/10 border-emerald-500/20',
+      isExternalLink: false,
     };
   }
   if (isPdf) {
@@ -62,6 +80,7 @@ export function getFileTypeBadge(fileNameOrUrl: string, mimeType?: string) {
       label: 'PDF',
       icon: FileText,
       colorClass: 'text-rose-500 bg-rose-500/10 border-rose-500/20',
+      isExternalLink: false,
     };
   }
   if (isImage) {
@@ -70,6 +89,7 @@ export function getFileTypeBadge(fileNameOrUrl: string, mimeType?: string) {
       label: 'Imagen',
       icon: ImageIcon,
       colorClass: 'text-purple-500 bg-purple-500/10 border-purple-500/20',
+      isExternalLink: false,
     };
   }
   return {
@@ -77,6 +97,7 @@ export function getFileTypeBadge(fileNameOrUrl: string, mimeType?: string) {
     label: 'Archivo',
     icon: File,
     colorClass: 'text-blue-500 bg-blue-500/10 border-blue-500/20',
+    isExternalLink: false,
   };
 }
 
@@ -280,7 +301,53 @@ export const MultiResourceUploadZone: React.FC<MultiResourceUploadZoneProps> = (
   const [isUploading, setIsUploading] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [linkTitle, setLinkTitle] = useState('');
+  const [linkUrl, setLinkUrl] = useState('');
+  const [linkError, setLinkError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleAddExternalLink = () => {
+    setLinkError(null);
+    const rawUrl = linkUrl.trim();
+    if (!rawUrl) {
+      setLinkError('Ingresá la URL de Google Classroom, Google Drive u otro enlace.');
+      return;
+    }
+
+    const candidate = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+    let normalizedUrl = '';
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        throw new Error('Protocolo inválido');
+      }
+      if (!parsed.hostname.includes('.')) {
+        throw new Error('Dominio inválido');
+      }
+      normalizedUrl = parsed.toString();
+    } catch {
+      setLinkError('La URL no es válida. Ejemplo: https://classroom.google.com/c/... o https://drive.google.com/...');
+      return;
+    }
+
+    if (files.some((f) => f.url.trim() === normalizedUrl)) {
+      setLinkError('Este enlace ya se encuentra agregado en los materiales del curso.');
+      return;
+    }
+
+    const resolvedName = linkTitle.trim() || suggestTitleFromUrl(normalizedUrl);
+    onChange([
+      ...files,
+      {
+        name: resolvedName,
+        url: normalizedUrl,
+        type: 'text/uri-list',
+      },
+    ]);
+
+    setLinkTitle('');
+    setLinkUrl('');
+  };
 
   const uploadSingleFile = async (file: File): Promise<UploadedFileItem> => {
     const formData = new FormData();
@@ -425,16 +492,97 @@ export const MultiResourceUploadZone: React.FC<MultiResourceUploadZoneProps> = (
         </div>
       )}
 
+      {/* Bloque para agregar documento externo por URL (Google Classroom, Google Drive, OneDrive, Docs, etc.) */}
+      <div className="p-3.5 rounded-xl border border-sky-200 dark:border-sky-900/50 bg-sky-50/50 dark:bg-sky-950/20 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200 flex items-center gap-1.5">
+            <Link2 className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+            Agregar acceso por URL (Google Classroom, Google Drive, OneDrive, Docs)
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              if (!linkTitle.trim()) setLinkTitle('Documentos del Curso en Google Classroom');
+              if (!linkUrl.trim()) setLinkUrl('https://classroom.google.com/');
+              setLinkError(null);
+            }}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 transition-colors"
+            title="Completar plantilla de Google Classroom"
+          >
+            <GraduationCap className="w-3 h-3" />
+            <span>Usar Google Classroom</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+          <div className="sm:col-span-5">
+            <input
+              type="text"
+              value={linkTitle}
+              onChange={(e) => setLinkTitle(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleAddExternalLink();
+                }
+              }}
+              placeholder="Ej: Documentos en Google Classroom / Apunte Módulo 1"
+              className="w-full px-3 py-2 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-sky-500"
+            />
+          </div>
+          <div className="sm:col-span-5">
+            <input
+              type="url"
+              value={linkUrl}
+              onChange={(e) => {
+                setLinkUrl(e.target.value);
+                if (linkError) setLinkError(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleAddExternalLink();
+                }
+              }}
+              placeholder="https://classroom.google.com/c/... o https://drive.google.com/..."
+              className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-sky-500"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <button
+              type="button"
+              onClick={handleAddExternalLink}
+              disabled={!linkUrl.trim()}
+              className="w-full h-full inline-flex items-center justify-center gap-1 px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs transition-colors disabled:opacity-50"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Agregar</span>
+            </button>
+          </div>
+        </div>
+
+        <p className="text-[10px] text-zinc-500 dark:text-zinc-400">
+          Para <strong>Google Classroom</strong>, pegá el enlace de invitación o de la clase (<code>https://classroom.google.com/...</code>). Para <strong>Google Drive</strong>, habilitá el permiso <strong>“Cualquier persona con el enlace (Lector)”</strong>.
+        </p>
+
+        {linkError && (
+          <div className="flex items-center gap-1.5 text-[11px] text-rose-500 font-medium">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            <span>{linkError}</span>
+          </div>
+        )}
+      </div>
+
       {/* Lista de Archivos Adjuntados */}
       {files.length > 0 && (
         <div className="space-y-2 mt-2">
           <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400 font-semibold px-1">
-            <span>Archivos listos para el curso ({files.length}):</span>
+            <span>Materiales listos para el curso ({files.length}):</span>
           </div>
 
           <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
             {files.map((item, idx) => {
-              const badge = getFileTypeBadge(item.name || item.url, item.type);
+              const badge = getFileTypeBadge(item.name || item.url, item.type, item.url);
               const IconComp = badge.icon;
 
               return (
@@ -451,11 +599,18 @@ export const MultiResourceUploadZone: React.FC<MultiResourceUploadZoneProps> = (
                         {item.name}
                       </p>
                       <div className="flex items-center gap-2 text-[10px] text-zinc-400">
-                        <span className="uppercase font-mono">{badge.label}</span>
+                        <span className="uppercase font-mono shrink-0">{badge.label}</span>
                         {item.size ? (
                           <>
                             <span>•</span>
                             <span>{formatFileSize(item.size)}</span>
+                          </>
+                        ) : badge.isExternalLink ? (
+                          <>
+                            <span>•</span>
+                            <span className="truncate max-w-[240px] font-mono text-sky-600/80 dark:text-sky-400/80">
+                              {item.url}
+                            </span>
                           </>
                         ) : null}
                       </div>

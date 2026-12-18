@@ -247,7 +247,7 @@ export default function StudentDashboardPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col">
+    <div className="min-h-screen bg-gradient-to-b from-white via-emerald-100/90 to-white dark:from-zinc-950 dark:via-emerald-950/60 dark:to-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col">
       {/* 1. Header del Portal */}
       <header className="bg-white/95 dark:bg-zinc-900/95 backdrop-blur border-b border-zinc-200 dark:border-zinc-800 px-4 sm:px-8 py-4 sticky top-0 z-40">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
@@ -362,19 +362,19 @@ export default function StudentDashboardPage() {
               {enrolledCourses.map((course) => (
                 <div
                   key={course.id}
-                  className="bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-sm hover:shadow-lg transition-all flex flex-col justify-between"
+                  className="group bg-gradient-to-b from-white to-zinc-200 dark:from-zinc-900 dark:to-zinc-950 rounded-2xl border-[3px] border-zinc-300 dark:border-zinc-700 overflow-hidden shadow-md hover:shadow-[0_24px_50px_-10px_rgba(6,78,59,0.55)] dark:hover:shadow-[0_24px_50px_-10px_rgba(0,0,0,0.9)] hover:-translate-y-1.5 hover:border-agro-600 transition-all duration-300 flex flex-col justify-between"
                 >
                   <div>
                     {/* Imagen de Portada */}
-                    <div className="relative w-full h-44 bg-zinc-950 overflow-hidden flex items-center justify-center p-2">
+                    <div className="relative w-full aspect-video bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800 overflow-hidden">
                       {course.cover_image || course.image_url ? (
                         <img
                           src={course.cover_image || course.image_url}
                           alt={course.title}
-                          className="max-h-full max-w-full object-contain p-1"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                         />
                       ) : (
-                        <div className="w-full h-full flex flex-col items-center justify-center text-zinc-500 bg-zinc-900/80 rounded-2xl border border-zinc-800">
+                        <div className="w-full h-full flex flex-col items-center justify-center text-zinc-500 bg-zinc-900/80">
                           <BookOpen className="w-8 h-8 mb-2 text-agro-500/70" />
                           <span className="text-[11px] font-semibold text-zinc-400">Academia Click Agro</span>
                         </div>
@@ -406,6 +406,13 @@ export default function StudentDashboardPage() {
                         </div>
                       )}
 
+                      {course.classroom_url && (
+                        <div className="absolute bottom-3 left-3 bg-emerald-600/95 backdrop-blur text-white px-2.5 py-1 rounded-full text-[10px] font-bold flex items-center gap-1 shadow-md">
+                          <GraduationCap className="w-3 h-3" />
+                          <span>Google Classroom</span>
+                        </div>
+                      )}
+
                       {course.percentage === 100 && (
                         <div className="absolute top-3 right-3 bg-amber-400 text-zinc-950 px-2.5 py-1 rounded-full text-[10px] font-black uppercase flex items-center gap-1 shadow-sm">
                           <Award className="w-3.5 h-3.5" />
@@ -416,7 +423,7 @@ export default function StudentDashboardPage() {
 
                     {/* Contenido */}
                     <div className="p-6 space-y-3">
-                      <h3 className="text-base font-bold text-zinc-900 dark:text-white line-clamp-1">
+                      <h3 className="text-base font-bold text-zinc-900 dark:text-white line-clamp-2 group-hover:text-agro-600 dark:group-hover:text-agro-400 transition-colors leading-snug">
                         {course.title}
                       </h3>
                       <p className="text-xs text-zinc-500 dark:text-zinc-400 line-clamp-2">
@@ -489,10 +496,14 @@ export default function StudentDashboardPage() {
                       >
                         <PlayCircle className="w-4 h-4 text-agro-400 group-hover:text-white" />
                         <span>
-                          {course.validity?.status === 'not_started' 
-                            ? 'Iniciar Curso (Activar 4 Meses)' 
-                            : course.percentage === 0 
-                            ? 'Acceder al Curso' 
+                          {course.classroom_url
+                            ? course.validity?.status === 'not_started'
+                              ? 'Iniciar en Google Classroom (4 Meses)'
+                              : 'Acceder al Material en Google Classroom'
+                            : course.validity?.status === 'not_started'
+                            ? 'Iniciar Curso (Activar 4 Meses)'
+                            : course.percentage === 0
+                            ? 'Acceder al Curso'
                             : 'Continuar Curso'}
                         </span>
                       </Link>

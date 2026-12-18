@@ -64,6 +64,7 @@ export default function AdminCoursesPage() {
     is_published: false,
     live_at: '',
     zoom_link: '',
+    classroom_url: '',
     certification_type: 'clickagro' as 'clickagro' | 'clickagro_unlz',
     lessons: [
       { id: '', title: '1. Introducción al Programa', video_url: '' }
@@ -151,29 +152,31 @@ export default function AdminCoursesPage() {
 
   // Estado del Formulario de Combo
   const [comboForm, setComboForm] = useState({
+    id: '',
     title: '',
     slug: '',
     description: '',
     price: 0,
     image_url: '',
     is_published: true,
+    includes_agenda_digital: false,
+    is_flexible: false,
+    max_selectable_courses: 2,
     selectedCourseIds: [] as string[],
   });
 
   const loadData = async () => {
     setIsLoading(true);
     try {
-      const coursesRes = await fetch('/api/admin/courses');
+      const [coursesRes, combosRes] = await Promise.all([
+        fetch('/api/admin/courses'),
+        fetch('/api/admin/combos'),
+      ]);
       const coursesJson = await coursesRes.json();
-      const coursesData = coursesJson?.courses || [];
+      const combosJson = await combosRes.json();
 
-      const { data: combosData } = await supabaseBrowser
-        .from('combos')
-        .select('*, combo_courses(course_id, courses(id, title))')
-        .order('created_at', { ascending: false });
-
-      setCourses(coursesData || []);
-      setCombos(combosData || []);
+      setCourses(coursesJson?.courses || []);
+      setCombos(combosJson?.combos || []);
     } catch (err) {
       console.error(err);
     } finally {
@@ -198,6 +201,7 @@ export default function AdminCoursesPage() {
       is_published: true,
       live_at: '',
       zoom_link: '',
+      classroom_url: '',
       certification_type: 'clickagro',
       lessons: [
         { id: '', title: '1. Introducción al Programa', video_url: '' },
@@ -218,6 +222,7 @@ export default function AdminCoursesPage() {
       is_published: course.is_published,
       live_at: course.live_at ? course.live_at.slice(0, 16) : '',
       zoom_link: course.zoom_link || '',
+      classroom_url: course.classroom_url || '',
       certification_type: (course.certification_type === 'clickagro_unlz' ? 'clickagro_unlz' : 'clickagro') as 'clickagro' | 'clickagro_unlz',
       lessons: [
         { id: '', title: '1. Introducción al Programa', video_url: '' },
@@ -298,8 +303,8 @@ export default function AdminCoursesPage() {
   // Guardar Combo de Cursos vía API del servidor
   const handleSaveCombo = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (comboForm.selectedCourseIds.length < 2) {
-      alert('Un combo debe incluir al menos 2 cursos.');
+    if (!comboForm.is_flexible && comboForm.selectedCourseIds.length < 2) {
+      alert('Un combo fijo debe incluir al menos 2 cursos.');
       return;
     }
 
@@ -318,7 +323,62 @@ export default function AdminCoursesPage() {
       setIsComboModalOpen(false);
       loadData();
     } catch (err: any) {
-      alert(`Error al crear combo: ${err?.message || err}`);
+      alert(`Error al guardar combo: ${err?.message || err}`);
+    }
+  };
+
+  // Abrir modal de edición de Combo
+  const handleOpenEditCombo = (combo: any) => {
+    setComboForm({
+      id: combo.id,
+      title: combo.title || '',
+      slug: combo.slug || '',
+      description: combo.description || '',
+      price: Number(combo.price) || 0,
+      image_url: combo.cover_image || combo.image_url || '',
+      is_published: combo.is_published ?? true,
+      includes_agenda_digital: Boolean(combo.includes_agenda_digital),
+      is_flexible: Boolean(combo.is_flexible),
+      max_selectable_courses: Number(combo.max_selectable_courses) || 2,
+      selectedCourseIds: (combo.combo_courses || []).map((cc: any) => cc.course_id).filter(Boolean),
+    });
+    setIsComboModalOpen(true);
+  };
+
+  // Alternar publicación rápida de combo
+  const togglePublishCombo = async (id: string, currentStatus: boolean) => {
+    try {
+      const res = await fetch('/api/admin/combos', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, is_published: !currentStatus }),
+      });
+
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error);
+      }
+
+      setCombos((prev) =>
+        prev.map((cb) => (cb.id === id ? { ...cb, is_published: !currentStatus } : cb))
+      );
+    } catch (err: any) {
+      alert(`Error al cambiar publicación del combo: ${err.message || err}`);
+    }
+  };
+
+  // Eliminar combo vía API
+  const handleDeleteCombo = async (id: string) => {
+    if (!confirm('¿Estás seguro de eliminar este combo?')) return;
+    try {
+      const res = await fetch(`/api/admin/combos?id=${id}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error);
+      }
+      setCombos((prev) => prev.filter((cb) => cb.id !== id));
+    } catch (err: any) {
+      alert(`Error al eliminar combo: ${err.message || err}`);
     }
   };
 
@@ -360,7 +420,8 @@ export default function AdminCoursesPage() {
   };
 
   return (
-    <div className="p-6 sm:p-8 space-y-6 max-w-7xl mx-auto w-full">
+    <div className="min-h-full bg-emerald-100/90 dark:bg-emerald-950/60">
+      <div className="p-6 sm:p-8 space-y-6 max-w-7xl mx-auto w-full">
       {/* 1. Header con Pestañas y Botones de Acción */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -384,12 +445,16 @@ export default function AdminCoursesPage() {
           <button
             onClick={() => {
               setComboForm({
+                id: '',
                 title: '',
                 slug: '',
                 description: '',
                 price: 45000,
                 image_url: '',
                 is_published: true,
+                includes_agenda_digital: false,
+                is_flexible: false,
+                max_selectable_courses: 2,
                 selectedCourseIds: [],
               });
               setIsComboModalOpen(true);
@@ -432,14 +497,14 @@ export default function AdminCoursesPage() {
           {courses.map((course) => (
             <div
               key={course.id}
-              className="bg-white dark:bg-zinc-800 rounded-2xl border border-zinc-200 dark:border-zinc-700/80 overflow-hidden shadow-sm flex flex-col justify-between group hover:border-agro-500/40 transition-colors"
+              className="bg-gradient-to-b from-white to-zinc-200 dark:from-zinc-900 dark:to-zinc-950 rounded-2xl border-[3px] border-zinc-300 dark:border-zinc-700 overflow-hidden shadow-md hover:shadow-[0_24px_50px_-10px_rgba(6,78,59,0.55)] dark:hover:shadow-[0_24px_50px_-10px_rgba(0,0,0,0.9)] hover:-translate-y-1.5 flex flex-col justify-between group hover:border-agro-600 transition-all duration-300"
             >
               {course.cover_image && (
-                <div className="relative w-full h-44 bg-zinc-950 border-b border-zinc-100 dark:border-zinc-700/60 overflow-hidden flex items-center justify-center p-2">
+                <div className="relative w-full aspect-video bg-zinc-950 border-b border-zinc-100 dark:border-zinc-700/60 overflow-hidden">
                   <img
                     src={course.cover_image}
                     alt={course.title}
-                    className="max-h-full max-w-full object-contain group-hover:scale-105 transition-transform duration-300"
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                 </div>
               )}
@@ -459,7 +524,7 @@ export default function AdminCoursesPage() {
                     </span>
                   </div>
 
-                  <h3 className="text-base font-bold text-zinc-900 dark:text-white line-clamp-1">
+                  <h3 className="text-base font-bold text-zinc-900 dark:text-white line-clamp-2 leading-snug">
                     {course.title}
                   </h3>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400 line-clamp-2 mt-1">
@@ -469,7 +534,7 @@ export default function AdminCoursesPage() {
                     slug: /{course.slug}
                   </p>
 
-                  <div className="mt-2.5">
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                     {course.certification_type === 'clickagro_unlz' ? (
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
                         <GraduationCap className="w-3.5 h-3.5 text-blue-600" />
@@ -520,46 +585,118 @@ export default function AdminCoursesPage() {
           {combos.map((combo) => (
             <div
               key={combo.id}
-              className="bg-white dark:bg-zinc-800 rounded-2xl border border-zinc-200 dark:border-zinc-700/80 overflow-hidden shadow-sm"
+              className="bg-white dark:bg-zinc-800 rounded-2xl border border-zinc-200 dark:border-zinc-700/80 overflow-hidden shadow-sm flex flex-col justify-between"
             >
-              {combo.cover_image && (
-                <div className="relative w-full h-44 bg-zinc-950 border-b border-zinc-100 dark:border-zinc-700/60 overflow-hidden flex items-center justify-center p-2">
-                  <img
-                    src={combo.cover_image}
-                    alt={combo.title}
-                    className="max-h-full max-w-full object-contain"
-                  />
-                </div>
-              )}
+              <div>
+                {combo.cover_image && (
+                  <div className="relative w-full aspect-video bg-zinc-950 border-b border-zinc-100 dark:border-zinc-700/60 overflow-hidden">
+                    <img
+                      src={combo.cover_image}
+                      alt={combo.title}
+                      className="w-full h-full object-cover transition-transform duration-300"
+                    />
+                  </div>
+                )}
 
-              <div className="p-5">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300">
-                    Combo Pack
-                  </span>
-                  <span className="text-sm font-black text-agro-600 dark:text-agro-400">
-                    ${Number(combo.price).toLocaleString('es-AR')} ARS
-                  </span>
-                </div>
-                <h3 className="text-base font-bold text-zinc-900 dark:text-white">
-                  {combo.title}
-                </h3>
-                <p className="text-xs text-zinc-400 mt-1 line-clamp-2">
-                  {combo.description}
-                </p>
+                <div className="p-5">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-1.5">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300">
+                        Combo Pack
+                      </span>
+                      {!combo.is_published && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-zinc-100 text-zinc-500 dark:bg-zinc-700 dark:text-zinc-400">
+                          Oculto
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-sm font-black text-agro-600 dark:text-agro-400">
+                      ${Number(combo.price).toLocaleString('es-AR')} ARS
+                    </span>
+                  </div>
+                  <h3 className="text-base font-bold text-zinc-900 dark:text-white">
+                    {combo.title}
+                  </h3>
+                  <p className="text-xs text-zinc-400 mt-1 line-clamp-2">
+                    {combo.description}
+                  </p>
 
-                <div className="mt-4 pt-3 border-t border-zinc-100 dark:border-zinc-700/50">
-                  <span className="text-[11px] font-bold text-zinc-400 uppercase">
-                    Cursos que incluye:
-                  </span>
-                  <ul className="mt-1 space-y-1">
-                    {(combo.combo_courses || []).map((cc: any, idx: number) => (
-                      <li key={idx} className="text-xs text-zinc-600 dark:text-zinc-300 flex items-center gap-1.5">
-                        <span className="w-1.5 h-1.5 rounded-full bg-agro-500" />
-                        <span>{cc.courses?.title}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  {combo.includes_agenda_digital && (
+                    <div className="mt-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 border border-amber-300/70 dark:border-amber-800">
+                      <Calendar className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                      <span>+ Agenda AGRO 2027 Digital GRATIS</span>
+                    </div>
+                  )}
+
+                  <div className="mt-4 pt-3 border-t border-zinc-100 dark:border-zinc-700/50">
+                    {combo.is_flexible ? (
+                      <div className="space-y-1">
+                        <span className="text-[11px] font-bold text-agro-600 dark:text-agro-400 uppercase block">
+                          Modalidad Flexible:
+                        </span>
+                        <p className="text-xs text-zinc-700 dark:text-zinc-200 font-medium">
+                          El alumno elige libremente {combo.max_selectable_courses || 2} cursos entre todos los cursos disponibles.
+                        </p>
+                      </div>
+                    ) : (
+                      <>
+                        <span className="text-[11px] font-bold text-zinc-400 uppercase block mb-1.5">
+                          Cursos que incluye ({(combo.combo_courses || []).length}):
+                        </span>
+                        {(combo.combo_courses || []).length === 0 ? (
+                          <p className="text-xs text-zinc-400 italic">Sin cursos vinculados</p>
+                        ) : (
+                          <ul className="space-y-1.5">
+                            {(combo.combo_courses || []).map((cc: any, idx: number) => {
+                              const relCourse = Array.isArray(cc.courses) ? cc.courses[0] : cc.courses;
+                              const courseTitle =
+                                relCourse?.title ||
+                                courses.find((c) => c.id === cc.course_id)?.title ||
+                                'Curso incluido';
+                              return (
+                                <li
+                                  key={cc.course_id || idx}
+                                  className="text-[11px] text-zinc-700 dark:text-zinc-200 flex items-start gap-2 leading-snug"
+                                >
+                                  <span className="w-1.5 h-1.5 rounded-full bg-agro-500 shrink-0 mt-1.5" />
+                                  <span className="break-words">{courseTitle}</span>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Botonera de Gestión del Combo (igual que tarjetas de cursos) */}
+              <div className="px-5 pb-5">
+                <div className="flex items-center justify-between pt-4 border-t border-zinc-100 dark:border-zinc-700/50">
+                  <button
+                    onClick={() => togglePublishCombo(combo.id, combo.is_published)}
+                    className="text-xs font-semibold text-zinc-500 hover:text-agro-600 dark:hover:text-agro-400"
+                  >
+                    {combo.is_published ? 'Ocultar' : 'Publicar'}
+                  </button>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => handleOpenEditCombo(combo)}
+                      className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors"
+                      title="Editar combo"
+                    >
+                      <Edit3 className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => handleDeleteCombo(combo.id)}
+                      className="p-1.5 rounded-lg text-red-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
+                      title="Eliminar combo"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -661,6 +798,50 @@ export default function AdminCoursesPage() {
                   placeholder="Detalles y objetivos del programa formativo..."
                   className="w-full px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100"
                 />
+              </div>
+
+              {/* Curso alojado en Google Classroom */}
+              <div className="p-4 sm:p-5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/50 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-200 dark:border-emerald-800/50 pb-2.5">
+                  <div className="flex items-center gap-2">
+                    <GraduationCap className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    <h4 className="font-bold text-zinc-900 dark:text-zinc-100 text-xs sm:text-sm">
+                      Curso ya creado en Google Classroom
+                    </h4>
+                  </div>
+                  <span className="text-[10px] font-bold bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full uppercase">
+                    Opcional
+                  </span>
+                </div>
+
+                <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                  Si este curso ya está armado en <strong>https://classroom.google.com/</strong>, pegá aquí su enlace. El curso se venderá normalmente con su nombre, precio e imagen, y al ingresar el alumno será redirigido automáticamente a Google Classroom para ver el material.
+                </p>
+
+                <div>
+                  <label className="font-semibold text-zinc-700 dark:text-zinc-300 block mb-1 flex items-center gap-1.5">
+                    <Link2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    URL del Curso en Google Classroom
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="url"
+                      value={courseForm.classroom_url}
+                      onChange={(e) => setCourseForm({ ...courseForm, classroom_url: e.target.value })}
+                      placeholder="https://classroom.google.com/c/... (dejar vacío si se cursa aquí)"
+                      className="flex-1 px-3 py-2 rounded-xl border border-emerald-200 dark:border-emerald-700 bg-white dark:bg-zinc-950 font-mono text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                    {courseForm.classroom_url && (
+                      <button
+                        type="button"
+                        onClick={() => setCourseForm({ ...courseForm, classroom_url: '' })}
+                        className="px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-500 hover:text-rose-500 hover:bg-white dark:hover:bg-zinc-900 transition-colors"
+                      >
+                        Quitar
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
 
               {/* Tipo de Certificación Oficial */}
@@ -959,11 +1140,11 @@ export default function AdminCoursesPage() {
                 </div>
               </div>
 
-              {/* Zona de Subida de Archivos desde el Dispositivo (PDFs, Excel, etc.) */}
+              {/* Zona de Subida de Archivos desde el Dispositivo y Enlaces de Drive */}
               <div className="p-4 sm:p-5 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-3">
                 <label className="font-bold text-zinc-800 dark:text-zinc-200 block text-xs sm:text-sm flex items-center gap-1.5">
                   <FileCheck className="w-4 h-4 text-agro-500" />
-                  Materiales y Archivos Adjuntos del Curso (Subir desde dispositivo)
+                  Materiales y Archivos Adjuntos del Curso (Subir archivos o vincular Google Classroom / Drive)
                 </label>
                 <MultiResourceUploadZone
                   files={courseResources}
@@ -1087,7 +1268,7 @@ export default function AdminCoursesPage() {
       {/* ========================================================================= */}
       {isComboModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in overflow-y-auto">
-          <div className="relative w-full max-w-xl bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-6 sm:p-7 shadow-2xl my-8">
+          <div className="relative w-full max-w-xl bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-6 sm:p-7 shadow-2xl my-8 max-h-[90vh] overflow-y-auto">
             <button
               onClick={() => setIsComboModalOpen(false)}
               className="absolute top-4 right-4 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
@@ -1096,7 +1277,7 @@ export default function AdminCoursesPage() {
             </button>
 
             <h2 className="text-lg font-bold text-zinc-900 dark:text-white mb-4">
-              Crear Paquete Especial (Combo de Cursos)
+              {comboForm.id ? 'Editar Paquete / Combo' : 'Crear Paquete Especial (Combo de Cursos)'}
             </h2>
 
             <form onSubmit={handleSaveCombo} className="space-y-4 text-xs">
@@ -1113,10 +1294,25 @@ export default function AdminCoursesPage() {
                     setComboForm({
                       ...comboForm,
                       title: val,
-                      slug: val.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-'),
+                      slug: comboForm.id
+                        ? comboForm.slug
+                        : val.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-'),
                     });
                   }}
                   placeholder="Ej: Diplomatura Integral en Agricultura de Precisión"
+                  className="w-full px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100"
+                />
+              </div>
+
+              <div>
+                <label className="font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
+                  Descripción del Combo
+                </label>
+                <textarea
+                  rows={2}
+                  value={comboForm.description}
+                  onChange={(e) => setComboForm({ ...comboForm, description: e.target.value })}
+                  placeholder="Resumen de beneficios del paquete formativo..."
                   className="w-full px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100"
                 />
               </div>
@@ -1145,34 +1341,102 @@ export default function AdminCoursesPage() {
                 />
               </div>
 
-              {/* Selección Múltiple de Cursos */}
-              <div>
-                <label className="font-semibold text-zinc-700 dark:text-zinc-300 block mb-1.5">
-                  Selecciona los Cursos Incluidos (Mínimo 2):
+              {/* Modalidad: Combo Flexible (el alumno elige los cursos) vs Combo Fijo */}
+              <div className="p-3.5 rounded-xl border border-agro-300/80 dark:border-agro-800/60 bg-agro-50/70 dark:bg-agro-950/20 space-y-2.5">
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={comboForm.is_flexible}
+                    onChange={(e) =>
+                      setComboForm({ ...comboForm, is_flexible: e.target.checked })
+                    }
+                    className="mt-0.5 rounded text-agro-600 focus:ring-agro-500"
+                  />
+                  <div className="space-y-0.5">
+                    <span className="font-bold text-xs text-zinc-900 dark:text-zinc-100 block">
+                      Combo a elección: el alumno elige libremente sus cursos al comprar
+                    </span>
+                    <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-snug">
+                      Si activás esta opción, el alumno podrá elegir libremente entre todos los cursos disponibles al momento de pagar.
+                    </p>
+                  </div>
                 </label>
-                <div className="max-h-48 overflow-y-auto space-y-2 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950">
-                  {courses.map((c) => {
-                    const isChecked = comboForm.selectedCourseIds.includes(c.id);
-                    return (
-                      <label key={c.id} className="flex items-center gap-2 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={() => {
-                            setComboForm({
-                              ...comboForm,
-                              selectedCourseIds: isChecked
-                                ? comboForm.selectedCourseIds.filter((id) => id !== c.id)
-                                : [...comboForm.selectedCourseIds, c.id],
-                            });
-                          }}
-                          className="rounded text-agro-600 focus:ring-agro-500"
-                        />
-                        <span className="text-zinc-800 dark:text-zinc-200">{c.title}</span>
-                      </label>
-                    );
-                  })}
+
+                {comboForm.is_flexible && (
+                  <div className="flex items-center gap-3 pl-6 pt-1">
+                    <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                      Cantidad de cursos a elegir:
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={10}
+                      value={comboForm.max_selectable_courses}
+                      onChange={(e) =>
+                        setComboForm({
+                          ...comboForm,
+                          max_selectable_courses: Math.max(1, Math.min(10, Number(e.target.value) || 2)),
+                        })
+                      }
+                      className="w-20 px-2.5 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-bold text-center"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Selección Múltiple de Cursos (solo para combos fijos) */}
+              {!comboForm.is_flexible && (
+                <div>
+                  <label className="font-semibold text-zinc-700 dark:text-zinc-300 block mb-1.5">
+                    Selecciona los Cursos Incluidos (Mínimo 2):
+                  </label>
+                  <div className="max-h-48 overflow-y-auto space-y-2 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950">
+                    {courses.map((c) => {
+                      const isChecked = comboForm.selectedCourseIds.includes(c.id);
+                      return (
+                        <label key={c.id} className="flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => {
+                              setComboForm({
+                                ...comboForm,
+                                selectedCourseIds: isChecked
+                                  ? comboForm.selectedCourseIds.filter((id) => id !== c.id)
+                                  : [...comboForm.selectedCourseIds, c.id],
+                              });
+                            }}
+                            className="rounded text-agro-600 focus:ring-agro-500"
+                          />
+                          <span className="text-zinc-800 dark:text-zinc-200">{c.title}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
                 </div>
+              )}
+
+              {/* Regalo opcional: Agenda AGRO 2027 Digital sin cargo */}
+              <div className="p-3.5 rounded-xl border border-amber-300/80 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/20">
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={comboForm.includes_agenda_digital}
+                    onChange={(e) =>
+                      setComboForm({ ...comboForm, includes_agenda_digital: e.target.checked })
+                    }
+                    className="mt-0.5 rounded text-agro-600 focus:ring-agro-500"
+                  />
+                  <div className="space-y-0.5">
+                    <span className="font-bold text-xs text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                      <span>Incluir Agenda AGRO 2027 — Edición Digital de regalo (Sin cargo)</span>
+                    </span>
+                    <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-snug">
+                      Con la compra de este combo, se enviará automáticamente la edición digital interactiva de Agenda Agro 2027 al correo electrónico registrado del alumno. El alumno solo abona el valor del combo.
+                    </p>
+                  </div>
+                </label>
               </div>
 
               <div className="flex justify-end gap-3 pt-3">
@@ -1187,13 +1451,14 @@ export default function AdminCoursesPage() {
                   type="submit"
                   className="px-5 py-2 rounded-xl bg-agro-500 hover:bg-agro-600 text-white font-bold"
                 >
-                  Publicar Combo
+                  {comboForm.id ? 'Guardar Cambios' : 'Publicar Combo'}
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

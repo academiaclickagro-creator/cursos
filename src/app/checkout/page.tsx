@@ -14,7 +14,10 @@ import {
   AlertCircle,
   HelpCircle,
   Layers,
-  Sparkles
+  Sparkles,
+  Lock,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 import { supabaseBrowser } from '@/lib/supabaseBrowser';
 
@@ -25,6 +28,8 @@ function CheckoutContent() {
 
   const [item, setItem] = useState<any>(null);
   const [isCombo, setIsCombo] = useState(false);
+  const [availableCourses, setAvailableCourses] = useState<any[]>([]);
+  const [selectedCourseIds, setSelectedCourseIds] = useState<string[]>([]);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [canSimulate, setCanSimulate] = useState(process.env.NODE_ENV !== 'production');
   const [isSimulating, setIsSimulating] = useState(false);
@@ -32,6 +37,9 @@ function CheckoutContent() {
   const [lastName, setLastName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [hasExistingPassword, setHasExistingPassword] = useState(false);
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<any>(null);
   const [couponError, setCouponError] = useState<string | null>(null);
@@ -50,7 +58,24 @@ function CheckoutContent() {
         const currentUser = authData?.user;
         if (currentUser) {
           setCurrentUserId(currentUser.id);
+          setHasExistingPassword(true);
           if (currentUser.email) setEmail(currentUser.email);
+
+          // Recuperar contraseña de la sesión actual si el usuario inició sesión o se registró en esta sesión
+          try {
+            const rawSaved = sessionStorage.getItem('clickagro_session_pwd');
+            if (rawSaved) {
+              const parsed = JSON.parse(rawSaved);
+              if (
+                parsed?.email &&
+                currentUser.email &&
+                parsed.email.toLowerCase() === currentUser.email.toLowerCase() &&
+                parsed.password
+              ) {
+                setPassword(parsed.password);
+              }
+            }
+          } catch {}
           const meta = currentUser.user_metadata || {};
           if (meta.first_name) setFirstName(meta.first_name);
           if (meta.last_name) setLastName(meta.last_name);
@@ -110,6 +135,15 @@ function CheckoutContent() {
             price: 55000,
           });
           setIsCombo(true);
+
+          if (combo?.is_flexible) {
+            const { data: pubCourses } = await supabaseBrowser
+              .from('courses')
+              .select('id, title, slug, description, cover_image, price')
+              .eq('is_published', true)
+              .order('created_at', { ascending: false });
+            setAvailableCourses(pubCourses || []);
+          }
         }
       } catch (err) {
         console.error(err);
@@ -211,6 +245,24 @@ function CheckoutContent() {
       return false;
     }
 
+    if (!currentUserId && password.length < 6) {
+      setErrorMsg('Ingresa una contraseña de al menos 6 caracteres para acceder a tu Aula Virtual.');
+      return false;
+    }
+
+    if (currentUserId && password.length > 0 && password.length < 6) {
+      setErrorMsg('Si deseas cambiar tu contraseña, debe tener al menos 6 caracteres.');
+      return false;
+    }
+
+    if (isCombo && item?.is_flexible) {
+      const requiredCount = Number(item.max_selectable_courses) || 2;
+      if (selectedCourseIds.length !== requiredCount) {
+        setErrorMsg(`Debes elegir exactamente ${requiredCount} cursos de la lista para continuar.`);
+        return false;
+      }
+    }
+
     return true;
   };
 
@@ -220,12 +272,14 @@ function CheckoutContent() {
       user_id: currentUserId,
       course_id: isCombo ? null : item?.id,
       combo_id: isCombo ? item?.id : null,
+      selected_course_ids: isCombo && item?.is_flexible ? selectedCourseIds : undefined,
       coupon_code: appliedCoupon ? appliedCoupon.code : null,
       first_name: firstName.trim(),
       last_name: lastName.trim(),
       full_name: fullName,
       phone: phone.trim(),
       user_email: email.trim().toLowerCase(),
+      password: password || undefined,
     };
   };
 
@@ -252,6 +306,14 @@ function CheckoutContent() {
 
     try {
       const payload = buildCheckoutPayload();
+      if (password.length >= 6) {
+        try {
+          sessionStorage.setItem(
+            'clickagro_session_pwd',
+            JSON.stringify({ email: payload.user_email, password })
+          );
+        } catch {}
+      }
       const headers = await getAuthHeaders();
 
       const response = await fetch('/api/checkout/preference', {
@@ -288,6 +350,14 @@ function CheckoutContent() {
 
     try {
       const payload = buildCheckoutPayload();
+      if (password.length >= 6) {
+        try {
+          sessionStorage.setItem(
+            'clickagro_session_pwd',
+            JSON.stringify({ email: payload.user_email, password })
+          );
+        } catch {}
+      }
       const headers = await getAuthHeaders();
 
       const response = await fetch('/api/checkout/simulate', {
@@ -443,11 +513,133 @@ function CheckoutContent() {
                     className="w-full px-4 py-3 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-agro-500"
                   />
                   <p className="text-[10px] text-zinc-400 mt-1">
-                    A este email te llegará tu enlace y clave de acceso.
+                    Con este email iniciarás sesión en tu Aula Virtual.
                   </p>
                 </div>
               </div>
+
+              {/* Contraseña de acceso al Aula Virtual */}
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
+                    Contraseña de Acceso al Aula Virtual {currentUserId ? '(Cuenta activa)' : '*'}
+                  </label>
+                  {hasExistingPassword && password && (
+                    <span className="text-[10px] font-semibold text-agro-600 dark:text-agro-400">
+                      ✓ Contraseña actual cargada
+                    </span>
+                  )}
+                </div>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete={currentUserId ? 'current-password' : 'new-password'}
+                    required={!currentUserId}
+                    minLength={6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={
+                      currentUserId
+                        ? 'Tu cuenta ya tiene contraseña (dejá vacío para mantenerla o escribí una nueva)'
+                        : 'Mínimo 6 caracteres'
+                    }
+                    className="w-full pl-10 pr-11 py-3 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-agro-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1"
+                    tabIndex={-1}
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                <p className="text-[10px] text-zinc-400 mt-1">
+                  {currentUserId && !password
+                    ? 'Tu cuenta ya posee una contraseña cifrada en el servidor. Podés dejar este campo vacío para conservarla o ingresar una nueva.'
+                    : 'Con tu correo electrónico y esta contraseña podrás ingresar al Campus Virtual y cursar tus programas.'}
+                </p>
+              </div>
             </div>
+
+            {/* Selección libre de cursos para Combos Flexibles */}
+            {isCombo && item?.is_flexible && (
+              <div className="p-6 sm:p-7 rounded-3xl bg-white dark:bg-zinc-900 border-2 border-agro-400/70 dark:border-agro-700/70 shadow-sm space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-6 h-6 rounded-full bg-agro-500 text-white font-bold text-xs flex items-center justify-center">
+                      <Layers className="w-3.5 h-3.5" />
+                    </span>
+                    <h2 className="text-base font-bold text-zinc-900 dark:text-white">
+                      Elegí tus {Number(item.max_selectable_courses) || 2} cursos incluidos *
+                    </h2>
+                  </div>
+                  <span
+                    className={`px-3 py-1 rounded-full text-xs font-black ${
+                      selectedCourseIds.length === (Number(item.max_selectable_courses) || 2)
+                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                        : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                    }`}
+                  >
+                    {selectedCourseIds.length} / {Number(item.max_selectable_courses) || 2} seleccionados
+                  </span>
+                </div>
+
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Seleccioná libremente los <strong>{Number(item.max_selectable_courses) || 2} cursos</strong> que querés cursar con este combo.
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-80 overflow-y-auto pr-1">
+                  {availableCourses.map((c) => {
+                    const isSelected = selectedCourseIds.includes(c.id);
+                    const maxAllowed = Number(item.max_selectable_courses) || 2;
+                    const isDisabled = !isSelected && selectedCourseIds.length >= maxAllowed;
+
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        disabled={isDisabled}
+                        onClick={() => {
+                          setSelectedCourseIds((prev) =>
+                            isSelected ? prev.filter((id) => id !== c.id) : [...prev, c.id]
+                          );
+                          setErrorMsg(null);
+                        }}
+                        className={`text-left p-3.5 rounded-2xl border-2 transition-all flex items-start gap-3 ${
+                          isSelected
+                            ? 'border-agro-500 bg-agro-50/70 dark:bg-agro-950/30 ring-2 ring-agro-500/20'
+                            : isDisabled
+                            ? 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 opacity-50 cursor-not-allowed'
+                            : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-950/50 hover:border-agro-400'
+                        }`}
+                      >
+                        <div
+                          className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 mt-0.5 ${
+                            isSelected
+                              ? 'bg-agro-500 border-agro-500 text-white'
+                              : 'border-zinc-300 dark:border-zinc-600'
+                          }`}
+                        >
+                          {isSelected && <Check className="w-3.5 h-3.5" />}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100 leading-snug">
+                            {c.title}
+                          </p>
+                          {c.description && (
+                            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-2 mt-0.5">
+                              {c.description}
+                            </p>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Paso 2: Cupón de Descuento */}
             <div className="p-6 sm:p-7 rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-3">

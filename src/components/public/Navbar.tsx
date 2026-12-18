@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Menu, X, GraduationCap, LayoutDashboard, User } from 'lucide-react';
+import { Menu, X, GraduationCap, LayoutDashboard, User, Calendar } from 'lucide-react';
 import { supabaseBrowser } from '@/lib/supabaseBrowser';
 
 export const Navbar: React.FC = () => {
@@ -60,65 +60,74 @@ export const Navbar: React.FC = () => {
           </Link>
 
           {/* Menú de Navegación (Escritorio) */}
-          <nav className="hidden md:flex items-center gap-8">
+          <nav className="hidden md:flex items-center gap-5 lg:gap-7">
             <Link
               href="#catalogo"
-              className="text-sm font-semibold text-zinc-700 dark:text-zinc-300 hover:text-agro-600 dark:hover:text-agro-400 transition-colors"
+              className="text-sm font-semibold text-zinc-700 dark:text-zinc-300 hover:text-agro-600 dark:hover:text-agro-400 transition-colors whitespace-nowrap"
             >
               Cursos y Combos
             </Link>
             <Link
               href="#metodologia"
-              className="text-sm font-semibold text-zinc-700 dark:text-zinc-300 hover:text-agro-600 dark:hover:text-agro-400 transition-colors"
+              className="text-sm font-semibold text-zinc-700 dark:text-zinc-300 hover:text-agro-600 dark:hover:text-agro-400 transition-colors whitespace-nowrap"
             >
               Metodología
             </Link>
             <Link
               href="#faq"
-              className="text-sm font-semibold text-zinc-700 dark:text-zinc-300 hover:text-agro-600 dark:hover:text-agro-400 transition-colors"
+              className="text-sm font-semibold text-zinc-700 dark:text-zinc-300 hover:text-agro-600 dark:hover:text-agro-400 transition-colors whitespace-nowrap"
             >
               Preguntas Frecuentes
             </Link>
           </nav>
 
-          {/* Acciones de Usuario (Escritorio) */}
-          <div className="hidden md:flex items-center gap-3">
+          {/* Acciones de Usuario + Botón Destacado + Admin en Extremo Derecho (Escritorio) */}
+          <div className="hidden md:flex items-center gap-2.5 shrink-0">
             {currentUser ? (
-              <div className="flex items-center gap-3">
-                {userRole === 'admin' || userRole === 'teacher' ? (
-                  <Link
-                    href="/admin"
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-zinc-900 text-white dark:bg-zinc-800 hover:bg-zinc-800 border border-zinc-700 transition-colors"
-                  >
-                    <LayoutDashboard className="w-3.5 h-3.5 text-agro-400" />
-                    <span>Panel Docente</span>
-                  </Link>
-                ) : null}
-
-                <Link
-                  href="/dashboard"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-agro-500 hover:bg-agro-600 text-white shadow-md hover:shadow-agro-500/25 transition-all"
-                >
-                  <GraduationCap className="w-4 h-4" />
-                  <span>Mi Aula Virtual</span>
-                </Link>
-              </div>
+              <Link
+                href="/dashboard"
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold bg-agro-500 hover:bg-agro-600 text-white shadow-md hover:shadow-agro-500/25 transition-all whitespace-nowrap"
+              >
+                <GraduationCap className="w-4 h-4 shrink-0" />
+                <span>Mi Aula Virtual</span>
+              </Link>
             ) : (
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2.5">
                 <Link
                   href="/login"
-                  className="px-4 py-2.5 text-xs sm:text-sm font-bold text-zinc-700 dark:text-zinc-300 hover:text-agro-600 transition-colors"
+                  className="px-3 py-2 text-sm font-semibold text-zinc-700 dark:text-zinc-300 hover:text-agro-600 transition-colors whitespace-nowrap"
                 >
                   Iniciar Sesión
                 </Link>
                 <Link
                   href="#catalogo"
-                  className="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-agro-500 hover:bg-agro-600 text-white shadow-md hover:shadow-agro-500/25 hover:scale-[1.02] transition-all"
+                  className="px-3.5 py-2 rounded-xl text-sm font-semibold bg-agro-500 hover:bg-agro-600 text-white shadow-md hover:shadow-agro-500/25 hover:scale-[1.02] transition-all whitespace-nowrap"
                 >
                   Ver Catálogo
                 </Link>
               </div>
             )}
+
+            <a
+              href="/agenda-agro-2027.html"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-[#1e3d2f] to-[#166534] hover:from-[#14532d] hover:to-[#15803d] border border-emerald-400/70 shadow-md shadow-emerald-900/25 hover:shadow-lg hover:-translate-y-0.5 transition-all whitespace-nowrap shrink-0"
+            >
+              <Calendar className="w-4 h-4 text-lime-300 shrink-0" />
+              <span>Agenda AGRO 2027</span>
+              <span className="px-1.5 py-0.5 rounded bg-lime-400 text-[#113322] text-[10px] font-black uppercase tracking-wider leading-none shrink-0">
+                NUEVO
+              </span>
+            </a>
+
+            {currentUser && (userRole === 'admin' || userRole === 'teacher') ? (
+              <Link
+                href="/admin"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-semibold bg-zinc-900 text-white dark:bg-zinc-800 hover:bg-zinc-800 border border-zinc-700 transition-colors whitespace-nowrap shrink-0"
+              >
+                <LayoutDashboard className="w-3.5 h-3.5 text-agro-400 shrink-0" />
+                <span>Admin</span>
+              </Link>
+            ) : null}
           </div>
 
           {/* Botón Menú Móvil */}
@@ -156,6 +165,17 @@ export const Navbar: React.FC = () => {
           >
             Preguntas Frecuentes
           </Link>
+          <a
+            href="/agenda-agro-2027.html"
+            onClick={() => setIsOpen(false)}
+            className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-extrabold text-white bg-gradient-to-r from-[#1e3d2f] to-[#166534] border border-emerald-400/70 shadow-md whitespace-nowrap"
+          >
+            <Calendar className="w-4 h-4 text-lime-300 shrink-0" />
+            <span>Agenda AGRO 2027</span>
+            <span className="px-1.5 py-0.5 rounded bg-lime-400 text-[#113322] text-[10px] font-black uppercase tracking-wider leading-none">
+              NUEVO
+            </span>
+          </a>
 
           <div className="pt-4 border-t border-zinc-100 dark:border-zinc-800 flex flex-col gap-3">
             {currentUser ? (
@@ -173,7 +193,7 @@ export const Navbar: React.FC = () => {
                     onClick={() => setIsOpen(false)}
                     className="w-full text-center py-2.5 rounded-xl bg-zinc-900 text-white font-bold text-xs"
                   >
-                    Panel de Administración
+                    Admin
                   </Link>
                 )}
               </>

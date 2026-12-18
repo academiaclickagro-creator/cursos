@@ -16,9 +16,11 @@ export const dynamic = 'force-dynamic';
 interface PreferenceRequestBody {
   course_id?: string | null;
   combo_id?: string | null;
+  selected_course_ids?: string[];
   coupon_code?: string | null;
   user_id?: string | null;
   user_email: string;
+  password?: string;
   first_name?: string;
   last_name?: string;
   full_name?: string;
@@ -31,9 +33,11 @@ export async function POST(request: Request) {
     const {
       course_id,
       combo_id,
+      selected_course_ids,
       coupon_code,
       user_id,
       user_email,
+      password,
       first_name,
       last_name,
       full_name,
@@ -85,8 +89,9 @@ export async function POST(request: Request) {
 
     const mpStatus = getMercadoPagoStatus();
 
-    // 3. Resolver user_id autenticado (si existe) o por perfil existente en Supabase
+    // 3. Resolver user_id autenticado (si existe) o crear cuenta del alumno con su contraseña elegida
     let resolvedUserId: string | null = null;
+    let isSessionAuthenticated = false;
     const authHeader = request.headers.get('authorization');
     if (authHeader && authHeader.startsWith('Bearer ')) {
       const token = authHeader.slice('Bearer '.length).trim();
@@ -94,6 +99,7 @@ export async function POST(request: Request) {
         const { data: authData } = await supabaseAdmin.auth.getUser(token);
         if (authData?.user?.id) {
           resolvedUserId = authData.user.id;
+          isSessionAuthenticated = true;
         }
       }
     }
@@ -120,12 +126,50 @@ export async function POST(request: Request) {
       }
     }
 
+    const cleanPassword = typeof password === 'string' ? password : '';
+
+    // Si es un alumno nuevo y proveyó contraseña, darlo de alta en Auth (sin matrícula aún hasta que MP apruebe)
+    if (!resolvedUserId && cleanPassword.length >= 6) {
+      const { data: createdAuth, error: createAuthErr } = await supabaseAdmin.auth.admin.createUser({
+        email: buyerEmail,
+        password: cleanPassword,
+        email_confirm: true,
+        user_metadata: {
+          first_name: cleanFirstName || null,
+          last_name: cleanLastName || null,
+          full_name: buyerName,
+          phone: buyerPhone,
+          role: 'student',
+        },
+      });
+
+      if (!createAuthErr && createdAuth?.user?.id) {
+        resolvedUserId = createdAuth.user.id;
+        await supabaseAdmin.from('profiles').upsert(
+          {
+            id: resolvedUserId,
+            email: buyerEmail,
+            full_name: buyerName,
+            role: 'student',
+          },
+          { onConflict: 'id' }
+        );
+      }
+    } else if (resolvedUserId && isSessionAuthenticated && cleanPassword.length >= 6) {
+      // Solo si el usuario ya estaba autenticado y pidió actualizar su contraseña
+      await supabaseAdmin.auth.admin.updateUserById(resolvedUserId, {
+        password: cleanPassword,
+      });
+    }
+
     let itemTitle = '';
     let rawTitle = '';
     let targetSlug = '';
     let itemDescription = '';
     let originalPrice = 0;
     let itemId = '';
+
+    let validatedSelectedCourseIds: string[] = [];
 
     // 4. Obtener información y precio oficial del Curso o Combo en Supabase
     if (course_id) {
@@ -158,7 +202,7 @@ export async function POST(request: Request) {
     } else if (combo_id) {
       const { data: combo, error: comboError } = await supabaseAdmin
         .from('combos')
-        .select('id, title, slug, description, price, is_published, combo_courses(courses(slug))')
+        .select('id, title, slug, description, price, is_published, is_flexible, max_selectable_courses, combo_courses(courses(slug))')
         .eq('id', combo_id)
         .single();
 
@@ -181,6 +225,37 @@ export async function POST(request: Request) {
       targetSlug = Array.isArray(firstComboCourse)
         ? firstComboCourse[0]?.slug || ''
         : firstComboCourse?.slug || '';
+
+      if ((combo as any).is_flexible) {
+        const requiredCount = Number((combo as any).max_selectable_courses) || 2;
+        const incomingIds = Array.isArray(selected_course_ids)
+          ? Array.from(new Set(selected_course_ids.map((id) => String(id).trim()).filter(Boolean)))
+          : [];
+
+        if (incomingIds.length !== requiredCount) {
+          return NextResponse.json(
+            { error: `Debes seleccionar exactamente ${requiredCount} cursos para este combo.` },
+            { status: 400 }
+          );
+        }
+
+        const { data: validCourses, error: validErr } = await supabaseAdmin
+          .from('courses')
+          .select('id, slug')
+          .in('id', incomingIds)
+          .eq('is_published', true);
+
+        if (validErr || !validCourses || validCourses.length !== requiredCount) {
+          return NextResponse.json(
+            { error: 'Alguno de los cursos seleccionados no está disponible.' },
+            { status: 400 }
+          );
+        }
+
+        validatedSelectedCourseIds = validCourses.map((vc) => vc.id);
+        targetSlug = validCourses[0]?.slug || targetSlug;
+      }
+
       itemTitle = `Combo: ${combo.title}`;
       itemDescription =
         combo.description || 'Acceso completo al paquete de cursos en Academia Click Agro';
@@ -291,6 +366,7 @@ export async function POST(request: Request) {
       user_id: resolvedUserId,
       course_id: course_id || null,
       combo_id: combo_id || null,
+      selected_course_ids: validatedSelectedCourseIds.length > 0 ? validatedSelectedCourseIds : null,
       coupon_id: appliedCouponId,
       buyer_name: buyerName,
       buyer_email: buyerEmail,

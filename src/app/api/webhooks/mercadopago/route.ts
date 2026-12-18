@@ -8,7 +8,7 @@ import {
   resolveAppBaseUrl,
   verifyMercadoPagoWebhookSignature,
 } from '@/lib/mercadopago';
-import { sendWelcomeStudentEmail } from '@/lib/resend';
+import { sendDigitalAgendaGiftEmail, sendWelcomeStudentEmail } from '@/lib/resend';
 
 export const dynamic = 'force-dynamic';
 
@@ -447,17 +447,29 @@ export async function POST(request: Request) {
         throw comboEnrollErr;
       }
 
-      const { data: comboCourses, error: ccErr } = await supabaseAdmin
-        .from('combo_courses')
-        .select('course_id')
-        .eq('combo_id', comboId);
+      // b) Si el combo es flexible, usar selected_course_ids de metadata; sino los cursos fijos de combo_courses
+      const rawSelectedIds = metadata.selected_course_ids || externalRefData.selected_course_ids;
+      let targetCourseIds: string[] = Array.isArray(rawSelectedIds)
+        ? rawSelectedIds.map((id: any) => String(id).trim()).filter(Boolean)
+        : [];
 
-      if (ccErr) {
-        console.error('[WEBHOOK_MP] Error al consultar cursos del combo:', ccErr);
-      } else if (comboCourses && comboCourses.length > 0) {
-        const individualEnrollments = comboCourses.map((cc) => ({
+      if (targetCourseIds.length === 0) {
+        const { data: comboCourses, error: ccErr } = await supabaseAdmin
+          .from('combo_courses')
+          .select('course_id')
+          .eq('combo_id', comboId);
+
+        if (ccErr) {
+          console.error('[WEBHOOK_MP] Error al consultar cursos del combo:', ccErr);
+        } else if (comboCourses && comboCourses.length > 0) {
+          targetCourseIds = comboCourses.map((cc) => cc.course_id);
+        }
+      }
+
+      if (targetCourseIds.length > 0) {
+        const individualEnrollments = targetCourseIds.map((cId) => ({
           user_id: userId,
-          course_id: cc.course_id,
+          course_id: cId,
           combo_id: comboId,
           payment_id: paymentIdStr,
           payment_status: 'approved',
@@ -524,6 +536,8 @@ export async function POST(request: Request) {
       let productTitle = 'Programa en Academia Click Agro';
       let classroomUrl = `${appBaseUrl}/dashboard`;
 
+      let includesAgendaDigital = false;
+
       if (courseId) {
         const { data: cData } = await supabaseAdmin
           .from('courses')
@@ -537,11 +551,12 @@ export async function POST(request: Request) {
       } else if (comboId) {
         const { data: cbData } = await supabaseAdmin
           .from('combos')
-          .select('title')
+          .select('title, includes_agenda_digital')
           .eq('id', comboId)
           .maybeSingle();
         if (cbData) {
           productTitle = `Combo Especial: ${cbData.title}`;
+          includesAgendaDigital = Boolean(cbData.includes_agenda_digital);
         }
       }
 
@@ -552,6 +567,19 @@ export async function POST(request: Request) {
         classroomUrl,
         temporaryPassword: generatedPasswordForNewUser,
       });
+
+      if (comboId && includesAgendaDigital) {
+        const agendaPdfUrl =
+          process.env.AGENDA_DIGITAL_PDF_URL ||
+          `${appBaseUrl}/agenda/Agenda%20agro%202027.pdf`;
+
+        await sendDigitalAgendaGiftEmail({
+          email: buyerEmail,
+          fullName: buyerName,
+          comboTitle: productTitle,
+          pdfUrl: agendaPdfUrl,
+        });
+      }
     } catch (mailErr) {
       console.error('[WEBHOOK_MP] Error al enviar email transaccional:', mailErr);
     }

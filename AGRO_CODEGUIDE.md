@@ -53,6 +53,7 @@ La base de datos y el almacenamiento residen en Supabase (`https://kigeuajghtzzz
    - Columnas incorporadas por migraciones:
      - `live_at` (`TIMESTAMPTZ`, opcional): fecha y hora de la clase virtual en vivo.
      - `zoom_link` (`TEXT`, opcional): enlace de Zoom para la clase en vivo del curso.
+     - `classroom_url` (`TEXT`, opcional): URL del curso alojado en Google Classroom (`https://classroom.google.com/...`) para redirección automática del alumno matriculado.
      - `certification_type` (`TEXT NOT NULL DEFAULT 'clickagro'` con `CHECK (certification_type IN ('clickagro', 'clickagro_unlz'))`).
 3. **`modules`**
    - `id` (UUID, PK), `course_id` (FK -> `courses.id`), `title`, `position`, `created_at`.
@@ -225,6 +226,7 @@ npm run audit         # Agente auditor integral de BD, esquema y rutas
 - [`supabase/migrations/add_live_class_to_courses.sql`](file:///d:/clickagro/supabase/migrations/add_live_class_to_courses.sql): Agrega `live_at` y `zoom_link` a `courses`.
 - [`supabase/migrations/add_certification_type_to_courses.sql`](file:///d:/clickagro/supabase/migrations/add_certification_type_to_courses.sql): Agrega `certification_type` (`clickagro` | `clickagro_unlz`) a `courses`.
 - [`supabase/migrations/add_course_access_tracking.sql`](file:///d:/clickagro/supabase/migrations/add_course_access_tracking.sql): Crea `course_access_tracking`, políticas RLS y función RPC `get_or_start_course_access`.
+- [`supabase/migrations/add_classroom_url_to_courses.sql`](file:///d:/clickagro/supabase/migrations/add_classroom_url_to_courses.sql): Agrega `classroom_url` opcional a `courses`.
 
 ---
 

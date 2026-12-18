@@ -12,7 +12,12 @@ import {
   Loader2, 
   AlertCircle, 
   CheckCircle2,
-  KeyRound
+  KeyRound,
+  UserPlus,
+  User,
+  Phone,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 import { supabaseBrowser } from '@/lib/supabaseBrowser';
 
@@ -21,9 +26,13 @@ function LoginContent() {
   const searchParams = useSearchParams();
   const redirectUrl = searchParams.get('redirect') || '/dashboard';
 
-  const [mode, setMode] = useState<'login' | 'reset'>('login');
+  const [mode, setMode] = useState<'login' | 'register' | 'reset'>('login');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -48,6 +57,13 @@ function LoginContent() {
       }
 
       if (data?.user) {
+        try {
+          sessionStorage.setItem(
+            'clickagro_session_pwd',
+            JSON.stringify({ email: email.trim().toLowerCase(), password })
+          );
+        } catch {}
+
         // Verificar si es admin/profesor para redirigir a /admin si no venía de otra ruta específica
         if (redirectUrl === '/dashboard') {
           const { data: profile } = await supabaseBrowser
@@ -67,6 +83,75 @@ function LoginContent() {
       }
     } catch (err: any) {
       setErrorMessage(err?.message || 'Error al iniciar sesión');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Manejo de Alta de Nuevo Alumno
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    if (!firstName.trim() || !lastName.trim()) {
+      setErrorMessage('Ingresá tu nombre y apellido.');
+      return;
+    }
+    if (!phone.trim() || phone.trim().replace(/\D/g, '').length < 6) {
+      setErrorMessage('Ingresá un número de teléfono o WhatsApp válido.');
+      return;
+    }
+    if (!email.trim() || !email.includes('@')) {
+      setErrorMessage('Ingresá un correo electrónico válido.');
+      return;
+    }
+    if (password.length < 6) {
+      setErrorMessage('La contraseña debe tener al menos 6 caracteres.');
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          first_name: firstName.trim(),
+          last_name: lastName.trim(),
+          phone: phone.trim(),
+          email: email.trim().toLowerCase(),
+          password,
+        }),
+      });
+
+      const regData = await res.json();
+      if (!res.ok || !regData.success) {
+        throw new Error(regData.error || 'No se pudo crear la cuenta.');
+      }
+
+      // Iniciar sesión automáticamente con el email y contraseña elegidos
+      const { error: signInErr } = await supabaseBrowser.auth.signInWithPassword({
+        email: email.trim().toLowerCase(),
+        password,
+      });
+
+      if (signInErr) {
+        setSuccessMessage('Cuenta creada con éxito. Ya podés iniciar sesión con tu email y contraseña.');
+        setMode('login');
+        return;
+      }
+
+      try {
+        sessionStorage.setItem(
+          'clickagro_session_pwd',
+          JSON.stringify({ email: email.trim().toLowerCase(), password })
+        );
+      } catch {}
+
+      router.push(redirectUrl);
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Error al registrar la cuenta.');
     } finally {
       setIsLoading(false);
     }
@@ -116,14 +201,56 @@ function LoginContent() {
             </div>
           </Link>
           <h1 className="text-2xl font-black tracking-tight text-white pt-2">
-            {mode === 'login' ? 'Acceso a Alumnos y Docentes' : 'Recuperar Contraseña'}
+            {mode === 'login'
+              ? 'Acceso a Alumnos y Docentes'
+              : mode === 'register'
+              ? 'Alta de Nuevo Alumno'
+              : 'Recuperar Contraseña'}
           </h1>
           <p className="text-xs text-zinc-400">
             {mode === 'login'
               ? 'Ingresa tus credenciales para acceder a tu Aula Virtual'
+              : mode === 'register'
+              ? 'Completá tus datos y elegí una contraseña para ingresar a tus cursos'
               : 'Te enviaremos un enlace de acceso seguro a tu casilla de correo'}
           </p>
         </div>
+
+        {/* Selector Iniciar Sesión / Crear Cuenta */}
+        {mode !== 'reset' && (
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-zinc-950 border border-zinc-800">
+            <button
+              type="button"
+              onClick={() => {
+                setMode('login');
+                setErrorMessage(null);
+                setSuccessMessage(null);
+              }}
+              className={`py-2 rounded-xl text-xs font-bold transition-all ${
+                mode === 'login'
+                  ? 'bg-agro-500 text-white shadow-sm'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              Iniciar Sesión
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('register');
+                setErrorMessage(null);
+                setSuccessMessage(null);
+              }}
+              className={`py-2 rounded-xl text-xs font-bold transition-all ${
+                mode === 'register'
+                  ? 'bg-agro-500 text-white shadow-sm'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              Crear Cuenta
+            </button>
+          </div>
+        )}
 
         {/* Mensaje de Error */}
         {errorMessage && (
@@ -185,14 +312,22 @@ function LoginContent() {
                 <input
                   id="password"
                   name="password"
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full pl-10 pr-4 py-3 rounded-xl border border-zinc-700 bg-zinc-950 text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-agro-500 text-sm"
+                  className="w-full pl-10 pr-10 py-3 rounded-xl border border-zinc-700 bg-zinc-950 text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-agro-500 text-sm"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300 p-1"
+                  tabIndex={-1}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
             </div>
 
@@ -210,6 +345,117 @@ function LoginContent() {
                 <>
                   <LogIn className="w-4 h-4" />
                   <span>Iniciar Sesión</span>
+                </>
+              )}
+            </button>
+          </form>
+        ) : mode === 'register' ? (
+          /* Formulario de Alta de Alumno */
+          <form onSubmit={handleRegister} className="space-y-3.5 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-zinc-300 font-semibold block mb-1">Nombre *</label>
+                <div className="relative">
+                  <User className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    required
+                    autoComplete="given-name"
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    placeholder="Martín"
+                    className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-zinc-700 bg-zinc-950 text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-agro-500 text-sm"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="text-zinc-300 font-semibold block mb-1">Apellido *</label>
+                <div className="relative">
+                  <User className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    required
+                    autoComplete="family-name"
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    placeholder="Gómez"
+                    className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-zinc-700 bg-zinc-950 text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-agro-500 text-sm"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label className="text-zinc-300 font-semibold block mb-1">Teléfono / WhatsApp *</label>
+              <div className="relative">
+                <Phone className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="tel"
+                  required
+                  autoComplete="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+54 9 11 1234-5678"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-zinc-700 bg-zinc-950 text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-agro-500 text-sm"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-zinc-300 font-semibold block mb-1">Correo Electrónico *</label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="ejemplo@correo.com"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-zinc-700 bg-zinc-950 text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-agro-500 text-sm"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-zinc-300 font-semibold block mb-1">Contraseña de Acceso *</label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Mínimo 6 caracteres"
+                  className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-zinc-700 bg-zinc-950 text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-agro-500 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300 p-1"
+                  tabIndex={-1}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-agro-500 hover:bg-agro-600 text-white font-bold text-sm shadow-lg shadow-agro-500/25 transition-all disabled:opacity-50 mt-2"
+            >
+              {isLoading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Creando cuenta...</span>
+                </>
+              ) : (
+                <>
+                  <UserPlus className="w-4 h-4" />
+                  <span>Registrarme e Ingresar</span>
                 </>
               )}
             </button>

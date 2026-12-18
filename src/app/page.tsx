@@ -53,6 +53,9 @@ interface ComboItem {
   price: number;
   image_url?: string;
   is_published: boolean;
+  includes_agenda_digital?: boolean;
+  is_flexible?: boolean;
+  max_selectable_courses?: number;
   combo_courses?: Array<{
     courses?: {
       id?: string;
@@ -416,7 +419,8 @@ export default function HomePage() {
       {/* ========================================================================= */}
       {/* 3. CATÁLOGO DINÁMICO DE CURSOS Y COMBOS (#catalogo)                       */}
       {/* ========================================================================= */}
-      <section id="catalogo" className="relative z-20 py-20 lg:py-28 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full scroll-mt-20">
+      <section id="catalogo" className="relative z-20 py-20 lg:py-28 w-full bg-gradient-to-b from-white via-emerald-100/90 to-white dark:from-zinc-950 dark:via-emerald-950/60 dark:to-zinc-950 scroll-mt-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
         
         <div className="text-center max-w-3xl mx-auto mb-12">
           <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-agro-100 dark:bg-agro-950/60 text-agro-700 dark:text-agro-300 text-xs font-bold mb-3 border border-agro-300 dark:border-agro-800">
@@ -437,7 +441,7 @@ export default function HomePage() {
               className={`px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
                 activeFilter === 'all'
                   ? 'bg-agro-500 text-white shadow-md shadow-agro-500/20'
-                  : 'bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50'
+                  : 'bg-zinc-100 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-white'
               }`}
             >
               Todos los Programas ({courses.length + combos.length})
@@ -447,7 +451,7 @@ export default function HomePage() {
               className={`px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
                 activeFilter === 'courses'
                   ? 'bg-agro-500 text-white shadow-md shadow-agro-500/20'
-                  : 'bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50'
+                  : 'bg-zinc-100 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-white'
               }`}
             >
               Cursos Individuales ({courses.length})
@@ -457,7 +461,7 @@ export default function HomePage() {
               className={`px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 ${
                 activeFilter === 'combos'
                   ? 'bg-amber-500 text-zinc-950 shadow-md shadow-amber-500/20'
-                  : 'bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50'
+                  : 'bg-zinc-100 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-white'
               }`}
             >
               <Flame className="w-4 h-4 text-amber-500" />
@@ -487,16 +491,16 @@ export default function HomePage() {
               courses.map((course) => (
                 <div
                   key={course.id}
-                  className="group bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-sm hover:shadow-xl hover:border-agro-500/40 transition-all duration-300 flex flex-col justify-between"
+                  className="group bg-gradient-to-b from-white to-zinc-200 dark:from-zinc-900 dark:to-zinc-950 rounded-2xl border-[3px] border-zinc-300 dark:border-zinc-700 overflow-hidden shadow-md hover:shadow-[0_24px_50px_-10px_rgba(6,78,59,0.55)] dark:hover:shadow-[0_24px_50px_-10px_rgba(0,0,0,0.9)] hover:-translate-y-1.5 hover:border-agro-600 transition-all duration-300 flex flex-col justify-between"
                 >
                   <div>
                     {/* Portada */}
-                    <div className="relative w-full h-52 bg-zinc-950 overflow-hidden flex items-center justify-center p-2">
+                    <div className="relative w-full aspect-video bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800 overflow-hidden">
                       {course.image_url ? (
                         <img
                           src={course.image_url}
                           alt={course.title}
-                          className="max-h-full max-w-full object-contain p-1 group-hover:scale-105 transition-transform duration-500"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                         />
                       ) : (
                         <div className="w-full h-full flex flex-col items-center justify-center text-zinc-500 bg-zinc-900/80 rounded-2xl border border-zinc-800">
@@ -560,7 +564,7 @@ export default function HomePage() {
                           Tarjetas de crédito, débito o efectivo
                         </span>
                       </div>
-                      <div className="bg-white rounded-lg px-2 py-1 shrink-0 border border-zinc-200/80 shadow-2xs">
+                      <div className="bg-white rounded-lg px-2 py-1 shrink-0 border border-zinc-300/80 shadow-2xs">
                         <img
                           src="/mercadopago-cuotas.png"
                           alt="Mercado Pago"
@@ -580,110 +584,125 @@ export default function HomePage() {
                 </div>
               ))}
 
-            {/* 2. Tarjetas de Combos Promocionales */}
+            {/* 2. Tarjetas de Combos Promocionales (Horizontal Compacta) */}
             {(activeFilter === 'all' || activeFilter === 'combos') &&
               combos.map((combo) => (
                 <div
                   key={combo.id}
-                  className="group bg-gradient-to-b from-zinc-900 via-zinc-900 to-zinc-950 rounded-3xl border-2 border-amber-400/80 dark:border-amber-400/60 overflow-hidden shadow-xl flex flex-col justify-between relative transform hover:-translate-y-1 transition-all duration-300"
+                  className="md:col-span-2 lg:col-span-3 group bg-gradient-to-r from-zinc-900 via-zinc-900 to-zinc-950 rounded-2xl border-2 border-amber-400/80 dark:border-amber-400/60 overflow-hidden shadow-xl flex flex-col md:flex-row relative transform hover:-translate-y-1 transition-all duration-300"
                 >
                   {/* Insignia visual destacada */}
-                  <div className="absolute top-0 right-0 bg-gradient-to-r from-amber-500 to-amber-400 text-zinc-950 text-xs font-black uppercase px-4 py-1.5 rounded-bl-2xl shadow-md z-10 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-zinc-950" />
-                    <span>Ahorrá un 25%</span>
+                  <div className="absolute top-0 right-0 bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-zinc-950 text-xs sm:text-sm font-black uppercase tracking-wide px-4 py-1.5 rounded-bl-2xl shadow-lg shadow-amber-500/30 ring-1 ring-amber-200/70 z-10 flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-zinc-950 shrink-0" />
+                    <span>Super Ahorro</span>
                   </div>
 
-                  <div>
-                    {/* Portada */}
-                    <div className="relative w-full h-52 bg-zinc-950 overflow-hidden flex items-center justify-center p-2">
-                      {combo.image_url ? (
-                        <img
-                          src={combo.image_url}
-                          alt={combo.title}
-                          className="max-h-full max-w-full object-contain p-1 group-hover:scale-105 transition-transform duration-500"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex flex-col items-center justify-center text-zinc-500 bg-zinc-900/80 rounded-2xl border border-zinc-800">
-                          <Layers className="w-9 h-9 mb-2 text-amber-500/70" />
-                          <span className="text-xs font-semibold text-zinc-400">Pack Academia Click Agro</span>
-                        </div>
-                      )}
-                      <div className="absolute top-3.5 left-3.5 bg-agro-500 text-white px-3.5 py-1 rounded-full text-[11px] font-black uppercase tracking-wider shadow-sm flex items-center gap-1.5">
-                        <Layers className="w-3.5 h-3.5" />
-                        <span>Pack Formativo</span>
+                  {/* Columna Izquierda: Imagen del Combo */}
+                  <div className="relative w-full h-36 md:h-auto md:w-[26%] lg:w-[24%] bg-zinc-950 overflow-hidden flex items-center justify-center shrink-0 border-b md:border-b-0 md:border-r border-zinc-800/80">
+                    {combo.image_url ? (
+                      <img
+                        src={combo.image_url}
+                        alt={combo.title}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex flex-col items-center justify-center text-zinc-500 bg-zinc-900/80 p-3">
+                        <Layers className="w-7 h-7 mb-1 text-amber-500/70" />
+                        <span className="text-[11px] font-semibold text-zinc-400">Pack Click Agro</span>
                       </div>
+                    )}
+                    <div className="absolute top-2.5 left-2.5 bg-agro-500 text-white px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shadow-sm flex items-center gap-1">
+                      <Layers className="w-3 h-3" />
+                      <span>Pack Formativo</span>
                     </div>
+                  </div>
 
-                    {/* Contenido */}
-                    <div className="p-6 sm:p-7 space-y-3.5">
-                      <h3 className="text-xl font-bold text-white group-hover:text-amber-400 transition-colors leading-snug">
+                  {/* Columna Derecha: Información, Cursos Incluidos y CTA */}
+                  <div className="flex-1 p-4 sm:p-5 flex flex-col justify-between gap-2.5">
+                    <div className="space-y-1.5 pr-0 sm:pr-24">
+                      <h3 className="text-base sm:text-lg font-bold text-white group-hover:text-amber-400 transition-colors leading-tight">
                         {combo.title}
                       </h3>
-                      <p className="text-xs sm:text-sm text-zinc-400 line-clamp-2 leading-relaxed">
+                      <p className="text-xs text-zinc-400 line-clamp-1">
                         {combo.description}
                       </p>
 
                       {/* Lista de Cursos Incluidos */}
-                      <div className="p-4 rounded-2xl bg-zinc-950/90 border border-zinc-800 space-y-2 mt-3">
-                        <span className="text-[11px] uppercase font-black text-amber-400 block tracking-wider">
-                          Programas incluidos en este combo:
+                      <div className="px-3 py-2 rounded-xl bg-zinc-950/90 border border-zinc-800 space-y-1">
+                        <span className="text-[10px] uppercase font-black text-amber-400 block tracking-wider">
+                          {combo.is_flexible
+                            ? `Elegís libremente ${combo.max_selectable_courses || 2} cursos entre todos los disponibles:`
+                            : 'Programas incluidos en este combo:'}
                         </span>
-                        {(combo.combo_courses || []).map((cc: any, idx: number) => (
-                          <div key={idx} className="flex items-center gap-2 text-xs text-zinc-200">
-                            <span className="w-2 h-2 rounded-full bg-agro-400 shrink-0" />
-                            <span className="truncate">{cc.courses?.title || 'Curso incluido'}</span>
+                        {combo.is_flexible ? (
+                          <p className="text-[11px] text-zinc-200 leading-snug">
+                            Al ingresar a inscribirte podrás seleccionar los <strong>{combo.max_selectable_courses || 2} cursos</strong> que prefieras de todo nuestro catálogo.
+                          </p>
+                        ) : (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-3 gap-y-0.5">
+                            {(combo.combo_courses || []).map((cc: any, idx: number) => (
+                              <div key={idx} className="flex items-start gap-1.5 text-[11px] leading-tight text-zinc-200">
+                                <span className="w-1.5 h-1.5 rounded-full bg-agro-400 shrink-0 mt-1" />
+                                <span className="line-clamp-1">{cc.courses?.title || 'Curso incluido'}</span>
+                              </div>
+                            ))}
                           </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Footer con Precio y Botón CTA */}
-                  <div className="p-6 sm:p-7 pt-0">
-                    <div className="text-center mb-3">
-                      <span className="text-[10px] uppercase text-zinc-400 block font-bold tracking-wider">Inversión Paquete</span>
-                      <div className="flex items-baseline justify-center gap-1">
-                        <span className="text-3xl font-black text-amber-400 tracking-tight">
-                          ${Number(combo.price).toLocaleString('es-AR')}
-                        </span>
-                        <span className="text-xs text-zinc-400 font-bold">ARS</span>
+                        )}
+                        {combo.includes_agenda_digital && (
+                          <div className="mt-1.5 pt-1.5 border-t border-amber-400/25 flex items-center gap-1.5 text-[11px] font-bold text-lime-300">
+                            <Sparkles className="w-3.5 h-3.5 text-lime-300 shrink-0" />
+                            <span>
+                              Regalo sin cargo: Edición Digital Agenda AGRO 2027 (envío automático a tu email)
+                            </span>
+                          </div>
+                        )}
                       </div>
                     </div>
 
-                    {/* Cintillo compacto de cuotas con Mercado Pago */}
-                    <div className="mb-3.5 px-3 py-2 rounded-xl bg-zinc-950/80 border border-amber-400/30 flex items-center justify-between gap-2.5">
-                      <div className="min-w-0">
-                        <span className="text-xs font-bold text-amber-400 flex items-center gap-1.5 leading-none">
+                    {/* Footer Horizontal Compacto: Precio + Mercado Pago + Botón */}
+                    <div className="pt-2.5 border-t border-zinc-800/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+                        <div className="text-left shrink-0 flex items-baseline gap-2 px-3.5 py-1.5 rounded-xl bg-amber-400/15 border border-amber-400/50 shadow-sm">
+                          <span className="text-xs uppercase text-amber-200 font-extrabold tracking-wider">
+                            Inversión Final:
+                          </span>
+                          <span className="text-2xl sm:text-3xl font-black text-amber-300 tracking-tight leading-none">
+                            ${Number(combo.price).toLocaleString('es-AR')}
+                          </span>
+                          <span className="text-xs text-amber-200 font-extrabold">ARS</span>
+                        </div>
+
+                        {/* Cintillo compacto de cuotas con Mercado Pago */}
+                        <div className="px-2.5 py-1 rounded-lg bg-zinc-950/80 border border-amber-400/30 flex items-center gap-2">
                           <CreditCard className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                          Pagá en cuotas con Mercado Pago
-                        </span>
-                        <span className="text-[10px] text-zinc-400 block mt-1">
-                          Financiación con todas las tarjetas
-                        </span>
+                          <span className="text-[11px] font-bold text-amber-400 whitespace-nowrap">
+                            Cuotas con Mercado Pago
+                          </span>
+                          <div className="bg-white rounded px-1.5 py-0.5 shrink-0 border border-amber-400/30">
+                            <img
+                              src="/mercadopago-cuotas.png"
+                              alt="Mercado Pago"
+                              className="h-5 w-auto object-contain"
+                            />
+                          </div>
+                        </div>
                       </div>
-                      <div className="bg-white rounded-lg px-2 py-1 shrink-0 border border-amber-400/30 shadow-2xs">
-                        <img
-                          src="/mercadopago-cuotas.png"
-                          alt="Mercado Pago"
-                          className="h-7 w-auto object-contain"
-                        />
-                      </div>
-                    </div>
 
-                    <Link
-                      href={`/checkout?combo_id=${combo.id}`}
-                      className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-black text-xs sm:text-sm shadow-lg shadow-amber-400/20 active:scale-95 transition-all"
-                    >
-                      <Layers className="w-4 h-4 text-zinc-950" />
-                      <span>Adquirir Combo Completo</span>
-                    </Link>
+                      <Link
+                        href={`/checkout?combo_id=${combo.id}`}
+                        className="w-full lg:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-black text-xs shadow-lg shadow-amber-400/20 active:scale-95 transition-all shrink-0"
+                      >
+                        <Layers className="w-3.5 h-3.5 text-zinc-950" />
+                        <span>Adquirir Combo Completo</span>
+                      </Link>
+                    </div>
                   </div>
                 </div>
               ))}
 
           </div>
         )}
-
+        </div>
       </section>
 
       {/* ========================================================================= */}

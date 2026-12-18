@@ -14,7 +14,9 @@ import {
   Image as ImageIcon,
   Presentation,
   MapPin,
-  Paperclip
+  Paperclip,
+  Link2,
+  GraduationCap
 } from 'lucide-react';
 import { detectFileType, FileTypeInfo } from '@/lib/fileFormatUtils';
 
@@ -44,7 +46,7 @@ export const LessonResources: React.FC<LessonResourcesProps> = ({
       : (att.name || `Recurso_${index + 1}`);
 
     const name = decodeURIComponent(rawName);
-    const fileInfo: FileTypeInfo = detectFileType(name);
+    const fileInfo: FileTypeInfo = detectFileType(name, rawUrl);
 
     return {
       name,
@@ -66,7 +68,10 @@ export const LessonResources: React.FC<LessonResourcesProps> = ({
   }
 
   // Renderizar icono según categoría
-  const renderIcon = (category: string) => {
+  const renderIcon = (category: string, extension?: string) => {
+    if (extension === 'CLASSROOM') {
+      return <GraduationCap className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />;
+    }
     switch (category) {
       case 'excel':
         return <FileSpreadsheet className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />;
@@ -82,6 +87,8 @@ export const LessonResources: React.FC<LessonResourcesProps> = ({
         return <ImageIcon className="w-5 h-5 text-cyan-600 dark:text-cyan-400" />;
       case 'geo':
         return <MapPin className="w-5 h-5 text-teal-600 dark:text-teal-400" />;
+      case 'link':
+        return <Link2 className="w-5 h-5 text-sky-600 dark:text-sky-400" />;
       default:
         return <FileCheck className="w-5 h-5 text-zinc-600 dark:text-zinc-400" />;
     }
@@ -161,18 +168,19 @@ export const LessonResources: React.FC<LessonResourcesProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {parsedAttachments.map((item, idx) => {
               const { fileInfo } = item;
+              const isExternal = Boolean(fileInfo.isExternalLink || fileInfo.category === 'link');
               return (
                 <a
                   key={idx}
                   href={item.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  download
+                  download={isExternal ? undefined : true}
                   className="group flex items-center justify-between p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:border-agro-500/50 bg-zinc-50/50 dark:bg-zinc-950/40 hover:bg-agro-50/30 dark:hover:bg-agro-950/20 transition-all duration-200"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border transition-all ${fileInfo.iconBg}`}>
-                      {renderIcon(fileInfo.category)}
+                      {renderIcon(fileInfo.category, fileInfo.extension)}
                     </div>
                     <div className="truncate">
                       <p className="text-xs sm:text-sm font-semibold text-zinc-800 dark:text-zinc-200 group-hover:text-agro-600 dark:group-hover:text-agro-400 truncate">
@@ -190,7 +198,7 @@ export const LessonResources: React.FC<LessonResourcesProps> = ({
                   </div>
 
                   <div className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 group-hover:text-agro-600 dark:group-hover:text-agro-400 group-hover:bg-agro-100 dark:group-hover:bg-agro-900/40 transition-colors shrink-0 ml-2">
-                    <Download className="w-4 h-4" />
+                    {isExternal ? <ExternalLink className="w-4 h-4" /> : <Download className="w-4 h-4" />}
                   </div>
                 </a>
               );

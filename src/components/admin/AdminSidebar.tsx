@@ -14,7 +14,9 @@ import {
   LogOut,
   Layers,
   GraduationCap,
-  Sliders
+  Sliders,
+  Calendar,
+  Users
 } from 'lucide-react';
 import { supabaseBrowser } from '@/lib/supabaseBrowser';
 
@@ -40,6 +42,16 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ userProfile }) => {
       name: 'Cursos y Combos',
       href: '/admin/cursos',
       icon: BookOpen,
+    },
+    {
+      name: 'Venta de Agendas',
+      href: '/admin/agendas',
+      icon: Calendar,
+    },
+    {
+      name: 'Listado de alumnos',
+      href: '/admin/alumnos',
+      icon: Users,
     },
     {
       name: 'Cupones de Descuento',

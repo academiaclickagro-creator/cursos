@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { resolveAppBaseUrl } from '@/lib/mercadopago';
-import { sendWelcomeStudentEmail } from '@/lib/resend';
+import { sendDigitalAgendaGiftEmail, sendWelcomeStudentEmail } from '@/lib/resend';
 
 export const dynamic = 'force-dynamic';
 
@@ -83,8 +83,10 @@ export async function POST(req: NextRequest) {
     const {
       course_id,
       combo_id,
+      selected_course_ids,
       coupon_code,
       user_email,
+      password,
       first_name,
       last_name,
       full_name,
@@ -117,6 +119,10 @@ export async function POST(req: NextRequest) {
     let targetSlug = '';
     let originalPrice = 0;
 
+    let includesAgendaDigital = false;
+    let isFlexibleCombo = false;
+    let validatedSelectedCourseIds: string[] = [];
+
     if (course_id) {
       const { data: c, error: cErr } = await supabaseAdmin
         .from('courses')
@@ -134,7 +140,7 @@ export async function POST(req: NextRequest) {
     } else if (combo_id) {
       const { data: cb, error: cbErr } = await supabaseAdmin
         .from('combos')
-        .select('id, title, slug, price, is_published')
+        .select('id, title, slug, price, is_published, includes_agenda_digital, is_flexible, max_selectable_courses')
         .eq('id', combo_id)
         .maybeSingle();
 
@@ -145,6 +151,38 @@ export async function POST(req: NextRequest) {
       targetTitle = cb.title;
       targetSlug = cb.slug;
       originalPrice = Number(cb.price) || 0;
+      includesAgendaDigital = Boolean((cb as any).includes_agenda_digital);
+      isFlexibleCombo = Boolean((cb as any).is_flexible);
+
+      if (isFlexibleCombo) {
+        const requiredCount = Number((cb as any).max_selectable_courses) || 2;
+        const incomingIds = Array.isArray(selected_course_ids)
+          ? Array.from(new Set(selected_course_ids.map((id: any) => String(id).trim()).filter(Boolean)))
+          : [];
+
+        if (incomingIds.length !== requiredCount) {
+          return NextResponse.json(
+            { error: `Debes elegir exactamente ${requiredCount} cursos para este combo.` },
+            { status: 400 }
+          );
+        }
+
+        const { data: validCourses } = await supabaseAdmin
+          .from('courses')
+          .select('id, slug')
+          .in('id', incomingIds)
+          .eq('is_published', true);
+
+        if (!validCourses || validCourses.length !== requiredCount) {
+          return NextResponse.json(
+            { error: 'Alguno de los cursos elegidos no está disponible.' },
+            { status: 400 }
+          );
+        }
+
+        validatedSelectedCourseIds = validCourses.map((vc) => vc.id);
+        targetSlug = validCourses[0]?.slug || targetSlug;
+      }
     }
 
     // 2. Procesar cupón si existe
@@ -187,6 +225,7 @@ export async function POST(req: NextRequest) {
     // 3. Obtener o crear cuenta del usuario en Supabase Auth
     let userId: string;
     let createdTempPassword: string | undefined;
+    const chosenPassword = typeof password === 'string' && password.length >= 6 ? password : '';
 
     const { data: existingProfile } = await supabaseAdmin
       .from('profiles')
@@ -197,7 +236,7 @@ export async function POST(req: NextRequest) {
     if (existingProfile) {
       userId = existingProfile.id;
 
-      // Preservar user_metadata previo (como courses_progress) y NO sobrescribir contraseñas existentes
+      // Preservar user_metadata previo (como courses_progress)
       let currentMeta: Record<string, any> = {};
       try {
         const { data: authUserRes } = await supabaseAdmin.auth.admin.getUserById(userId);
@@ -206,7 +245,7 @@ export async function POST(req: NextRequest) {
         currentMeta = {};
       }
 
-      await supabaseAdmin.auth.admin.updateUserById(userId, {
+      const updatePayload: Record<string, any> = {
         user_metadata: {
           ...currentMeta,
           first_name: first_name?.trim() || currentMeta.first_name || null,
@@ -215,7 +254,14 @@ export async function POST(req: NextRequest) {
           phone: buyerPhone || currentMeta.phone || null,
           role: existingProfile.role || currentMeta.role || 'student',
         },
-      });
+      };
+
+      if (chosenPassword) {
+        updatePayload.password = chosenPassword;
+        createdTempPassword = chosenPassword;
+      }
+
+      await supabaseAdmin.auth.admin.updateUserById(userId, updatePayload);
 
       await supabaseAdmin
         .from('profiles')
@@ -225,7 +271,7 @@ export async function POST(req: NextRequest) {
         })
         .eq('id', userId);
     } else {
-      createdTempPassword = `Sim_${crypto.randomBytes(6).toString('base64url')}!`;
+      createdTempPassword = chosenPassword || `Sim_${crypto.randomBytes(6).toString('base64url')}!`;
 
       const { data: authCreated, error: createAuthErr } = await supabaseAdmin.auth.admin.createUser(
         {
@@ -278,15 +324,10 @@ export async function POST(req: NextRequest) {
         created_at: new Date().toISOString(),
       });
 
-      const { data: comboCourses } = await supabaseAdmin
-        .from('combo_courses')
-        .select('course_id, courses(slug)')
-        .eq('combo_id', combo_id);
-
-      if (comboCourses && comboCourses.length > 0) {
-        const batch = comboCourses.map((cc: any) => ({
+      if (isFlexibleCombo && validatedSelectedCourseIds.length > 0) {
+        const batch = validatedSelectedCourseIds.map((cId) => ({
           user_id: userId,
-          course_id: cc.course_id,
+          course_id: cId,
           combo_id: combo_id,
           payment_id: simulatedPaymentId,
           payment_status: 'approved',
@@ -294,14 +335,33 @@ export async function POST(req: NextRequest) {
           coupon_id: appliedCouponId,
           created_at: new Date().toISOString(),
         }));
-
         await supabaseAdmin.from('enrollments').insert(batch);
+      } else {
+        const { data: comboCourses } = await supabaseAdmin
+          .from('combo_courses')
+          .select('course_id, courses(slug)')
+          .eq('combo_id', combo_id);
 
-        const firstCourse: any = comboCourses[0]?.courses;
-        if (firstCourse) {
-          targetSlug = Array.isArray(firstCourse)
-            ? firstCourse[0]?.slug || ''
-            : firstCourse?.slug || '';
+        if (comboCourses && comboCourses.length > 0) {
+          const batch = comboCourses.map((cc: any) => ({
+            user_id: userId,
+            course_id: cc.course_id,
+            combo_id: combo_id,
+            payment_id: simulatedPaymentId,
+            payment_status: 'approved',
+            amount_paid: 0.0,
+            coupon_id: appliedCouponId,
+            created_at: new Date().toISOString(),
+          }));
+
+          await supabaseAdmin.from('enrollments').insert(batch);
+
+          const firstCourse: any = comboCourses[0]?.courses;
+          if (firstCourse) {
+            targetSlug = Array.isArray(firstCourse)
+              ? firstCourse[0]?.slug || ''
+              : firstCourse?.slug || '';
+          }
         }
       }
     } else {
@@ -338,6 +398,19 @@ export async function POST(req: NextRequest) {
         classroomUrl: directClassroomUrl,
         temporaryPassword: createdTempPassword,
       });
+
+      if (combo_id && includesAgendaDigital) {
+        const agendaPdfUrl =
+          process.env.AGENDA_DIGITAL_PDF_URL ||
+          `${appUrl}/agenda/Agenda%20agro%202027.pdf`;
+
+        await sendDigitalAgendaGiftEmail({
+          email: cleanEmail,
+          fullName: buyerName,
+          comboTitle: targetTitle,
+          pdfUrl: agendaPdfUrl,
+        });
+      }
     } catch (mailErr) {
       console.warn(
         '[SIMULATION_EMAIL_NOTICE] No se pudo enviar el correo o Resend no está configurado:',

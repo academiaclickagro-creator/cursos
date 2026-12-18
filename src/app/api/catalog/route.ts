@@ -15,7 +15,7 @@ export async function GET() {
     // 2. Combos publicados
     const { data: combos, error: combosError } = await supabaseAdmin
       .from('combos')
-      .select('id, title, slug, description, cover_image, price, is_published, created_at, combo_courses(course_id, courses(id, title))')
+      .select('id, title, slug, description, cover_image, price, is_published, includes_agenda_digital, is_flexible, max_selectable_courses, created_at, combo_courses(course_id, courses(id, title))')
       .eq('is_published', true)
       .order('created_at', { ascending: false });
 

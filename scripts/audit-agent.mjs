@@ -52,7 +52,7 @@ const SCHEMA_SPEC = {
     'id', 'email', 'full_name', 'avatar_url', 'role', 'created_at', 'updated_at'
   ],
   courses: [
-    'id', 'title', 'slug', 'description', 'price', 'cover_image', 'is_published', 'live_at', 'zoom_link', 'certification_type', 'created_at', 'updated_at'
+    'id', 'title', 'slug', 'description', 'price', 'cover_image', 'is_published', 'live_at', 'zoom_link', 'classroom_url', 'certification_type', 'created_at', 'updated_at'
   ],
   modules: [
     'id', 'course_id', 'title', 'position', 'created_at'
@@ -64,7 +64,7 @@ const SCHEMA_SPEC = {
     'id', 'lesson_id', 'title', 'file_url', 'created_at'
   ],
   combos: [
-    'id', 'title', 'slug', 'description', 'price', 'cover_image', 'is_published', 'created_at'
+    'id', 'title', 'slug', 'description', 'price', 'cover_image', 'is_published', 'includes_agenda_digital', 'is_flexible', 'max_selectable_courses', 'created_at'
   ],
   combo_courses: [
     'id', 'combo_id', 'course_id'

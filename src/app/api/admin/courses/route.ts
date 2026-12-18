@@ -96,6 +96,7 @@ export async function POST(req: NextRequest) {
       is_published,
       live_at,
       zoom_link,
+      classroom_url,
       certification_type,
       lessons = [],
       first_lesson_title,
@@ -113,7 +114,12 @@ export async function POST(req: NextRequest) {
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '');
 
-    const coursePayload = {
+    const cleanClassroomUrl = classroom_url ? String(classroom_url).trim() : '';
+    const normalizedClassroomUrl = cleanClassroomUrl
+      ? (/^https?:\/\//i.test(cleanClassroomUrl) ? cleanClassroomUrl : `https://${cleanClassroomUrl}`)
+      : null;
+
+    const coursePayload: Record<string, any> = {
       title: title.trim(),
       slug: cleanSlug,
       description: description || null,
@@ -122,6 +128,7 @@ export async function POST(req: NextRequest) {
       is_published: Boolean(is_published),
       live_at: live_at ? new Date(live_at).toISOString() : null,
       zoom_link: zoom_link ? zoom_link.trim() : null,
+      classroom_url: normalizedClassroomUrl,
       certification_type: ['clickagro', 'clickagro_unlz'].includes(certification_type)
         ? certification_type
         : 'clickagro',
@@ -157,11 +164,29 @@ export async function POST(req: NextRequest) {
     let primaryLessonId: string | null = null;
 
     if (courseId) {
-      // 1. Actualizar curso existente
-      const { error: updErr } = await supabaseAdmin
+      // 1. Actualizar curso existente (con fallback si aún no se corrió la migración classroom_url)
+      let { error: updErr } = await supabaseAdmin
         .from('courses')
         .update(coursePayload)
         .eq('id', courseId);
+
+      if (updErr && updErr.message?.includes('classroom_url')) {
+        if (normalizedClassroomUrl) {
+          return NextResponse.json(
+            {
+              error:
+                'Falta ejecutar la migración SQL supabase/migrations/add_classroom_url_to_courses.sql en Supabase para guardar enlaces de Google Classroom.',
+            },
+            { status: 409 }
+          );
+        }
+        const { classroom_url: _omit, ...legacyPayload } = coursePayload;
+        const retryRes = await supabaseAdmin
+          .from('courses')
+          .update(legacyPayload)
+          .eq('id', courseId);
+        updErr = retryRes.error;
+      }
 
       if (updErr) {
         console.error('[COURSES_UPDATE_ERROR]', updErr);
@@ -262,8 +287,8 @@ export async function POST(req: NextRequest) {
         }
       }
     } else {
-      // 1. Crear nuevo curso
-      const { data: newCourse, error: createErr } = await supabaseAdmin
+      // 1. Crear nuevo curso (con fallback si aún no se corrió la migración classroom_url)
+      let { data: newCourse, error: createErr } = await supabaseAdmin
         .from('courses')
         .insert({
           ...coursePayload,
@@ -272,9 +297,32 @@ export async function POST(req: NextRequest) {
         .select()
         .single();
 
-      if (createErr) {
+      if (createErr && createErr.message?.includes('classroom_url')) {
+        if (normalizedClassroomUrl) {
+          return NextResponse.json(
+            {
+              error:
+                'Falta ejecutar la migración SQL supabase/migrations/add_classroom_url_to_courses.sql en Supabase para guardar enlaces de Google Classroom.',
+            },
+            { status: 409 }
+          );
+        }
+        const { classroom_url: _omit, ...legacyPayload } = coursePayload;
+        const retryCreate = await supabaseAdmin
+          .from('courses')
+          .insert({
+            ...legacyPayload,
+            created_at: new Date().toISOString(),
+          })
+          .select()
+          .single();
+        newCourse = retryCreate.data;
+        createErr = retryCreate.error;
+      }
+
+      if (createErr || !newCourse) {
         console.error('[COURSES_CREATE_ERROR]', createErr);
-        return NextResponse.json({ error: `Error al crear curso: ${createErr.message}` }, { status: 500 });
+        return NextResponse.json({ error: `Error al crear curso: ${createErr?.message || 'Error desconocido'}` }, { status: 500 });
       }
 
       courseId = newCourse.id;

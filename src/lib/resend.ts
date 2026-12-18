@@ -294,3 +294,91 @@ export async function sendTestEmail({
 
   return result;
 }
+
+/**
+ * 4. Email de Entrega Sin Cargo de la Agenda AGRO 2027 (Edición Digital) por compra de Combo
+ */
+export async function sendDigitalAgendaGiftEmail({
+  email,
+  fullName,
+  comboTitle,
+  pdfUrl,
+}: {
+  email: string;
+  fullName: string;
+  comboTitle: string;
+  pdfUrl: string;
+}) {
+  try {
+    const { client, fromEmail } = await getResendConfig();
+
+    const htmlContent = `
+      <!DOCTYPE html>
+      <html lang="es">
+      <head>
+        <meta charset="utf-8">
+        <style>
+          body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f8fafc; color: #1e293b; margin: 0; padding: 20px; }
+          .container { max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 16px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 4px 10px -2px rgba(0,0,0,0.06); }
+          .header { background: linear-gradient(135deg, #13462f 0%, #166534 100%); padding: 30px 24px; text-align: center; color: #ffffff; }
+          .header h1 { margin: 0; font-size: 22px; font-weight: 800; }
+          .header p { margin: 6px 0 0 0; font-size: 12px; color: #bef264; text-transform: uppercase; letter-spacing: 1px; font-weight: 700; }
+          .body { padding: 28px 24px; }
+          .gift-box { background: #f0fdf4; border-left: 4px solid #22c55e; padding: 16px; border-radius: 8px; margin: 18px 0; }
+          .btn { display: inline-block; background-color: #166534; color: #ffffff !important; font-weight: 700; font-size: 15px; padding: 14px 26px; border-radius: 10px; text-decoration: none; text-align: center; margin: 16px 0; }
+          .steps { background: #f8fafc; border: 1px solid #e2e8f0; padding: 16px; border-radius: 10px; font-size: 13px; color: #475569; margin-top: 16px; }
+          .footer { background: #f8fafc; padding: 18px 24px; text-align: center; font-size: 12px; color: #64748b; border-top: 1px solid #e2e8f0; }
+        </style>
+      </head>
+      <body>
+        <div class="container">
+          <div class="header">
+            <h1>AGENDA AGRO 2027 · EDICIÓN DIGITAL</h1>
+            <p>Beneficio Sin Cargo por tu Compra de Combo</p>
+          </div>
+          <div class="body">
+            <h2 style="margin-top: 0;">¡Hola, ${fullName}!</h2>
+            <p>Por haber adquirido el combo <strong>${comboTitle}</strong>, incluimos <strong>sin cargo</strong> tu ejemplar de la <strong>Agenda Agro 2027 (Edición Digital Interactiva)</strong>.</p>
+
+            <div class="gift-box">
+              <strong style="color: #166534;">Archivo oficial: Agenda agro 2027.pdf (Edición Interactiva)</strong><br>
+              <span style="font-size: 13px; color: #334155;">Ya podés descargarla y utilizarla en tu tablet, notebook o teléfono sin costo adicional.</span>
+            </div>
+
+            <div style="text-align: center;">
+              <a href="${pdfUrl}" class="btn">Descargar Agenda AGRO 2027 (PDF)</a>
+            </div>
+
+            <p style="font-size: 12px; color: #64748b; word-break: break-all;">
+              Si el botón no abre automáticamente, copiá y pegá este enlace en tu navegador:<br>
+              <a href="${pdfUrl}" style="color: #166534;">${pdfUrl}</a>
+            </p>
+
+            <div class="steps">
+              <strong>Instructivo rápido de uso:</strong><br>
+              1. Descargá el PDF en tu dispositivo (iPad, Samsung Galaxy Tab, PC o celular).<br>
+              2. Abrilo en tu app favorita de notas o PDF (Goodnotes, Samsung Notes, Notability, Acrobat Reader).<br>
+              3. Usá las solapas e hipervínculos interactivos para llevar el control de lluvias, campañas agrícolas, hacienda y tareas.
+            </div>
+          </div>
+          <div class="footer">
+            Academia Click Agro Argentina • Agenda AGRO 2027 Digital
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+
+    const result = await client.emails.send({
+      from: fromEmail,
+      to: email,
+      subject: 'Tu Agenda AGRO 2027 Digital de regalo ya está lista · Academia Click Agro',
+      html: htmlContent,
+    });
+
+    return { success: true, data: result };
+  } catch (err) {
+    console.error('[RESEND_AGENDA_GIFT_EMAIL_ERROR]', err);
+    return { success: false, error: err };
+  }
+}

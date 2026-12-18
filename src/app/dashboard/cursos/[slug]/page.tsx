@@ -32,7 +32,9 @@ import {
   Check,
   CheckCheck,
   Play,
-  MessageSquare
+  MessageSquare,
+  Link2,
+  GraduationCap
 } from 'lucide-react';
 import { supabaseBrowser } from '@/lib/supabaseBrowser';
 import { VideoPlayer } from '@/components/classroom/VideoPlayer';
@@ -83,6 +85,7 @@ export default function CourseClassroomPage({ params }: ClassroomPageProps) {
   const [courseValidity, setCourseValidity] = useState<any>(null);
   const [isCourseExpired, setIsCourseExpired] = useState(false);
   const [showFirstAccessAlert, setShowFirstAccessAlert] = useState(false);
+  const [isRedirectingToClassroom, setIsRedirectingToClassroom] = useState(false);
 
   // Filtros de búsqueda en materiales
   const [searchQuery, setSearchQuery] = useState('');
@@ -201,6 +204,23 @@ export default function CourseClassroomPage({ params }: ClassroomPageProps) {
           return;
         }
 
+        // Si el curso está alojado en Google Classroom, redirigir al alumno
+        if (courseData.classroom_url) {
+          const redirectKey = `clickagro_gc_redirect_${courseData.id}`;
+          const alreadyRedirected =
+            typeof window !== 'undefined' && sessionStorage.getItem(redirectKey) === '1';
+
+          setIsLoading(false);
+          if (!alreadyRedirected && typeof window !== 'undefined') {
+            setIsRedirectingToClassroom(true);
+            sessionStorage.setItem(redirectKey, '1');
+            setTimeout(() => {
+              window.location.href = courseData.classroom_url;
+            }, 900);
+          }
+          return;
+        }
+
         // Cargar contenidos del curso vía API con bypass seguro de RLS
         const { data: sessionData } = await supabaseBrowser.auth.getSession();
         const token = sessionData?.session?.access_token;
@@ -256,7 +276,7 @@ export default function CourseClassroomPage({ params }: ClassroomPageProps) {
             if (!fileUrl) return;
             if (allExtractedMaterials.some(m => m.url === fileUrl)) return;
             const title = r.title || r.name || 'Material Descargable';
-            const fileInfo = detectFileType(title);
+            const fileInfo = detectFileType(title, fileUrl);
             allExtractedMaterials.push({
               id: `resource-${r.id || fileUrl}`,
               title,
@@ -284,7 +304,7 @@ export default function CourseClassroomPage({ params }: ClassroomPageProps) {
                 : (att.name || att.title || `Material_${aIdx + 1}`);
 
               const name = decodeURIComponent(rawName);
-              const fileInfo = detectFileType(name);
+              const fileInfo = detectFileType(name, url);
 
               allExtractedMaterials.push({
                 id: `legacy-${l.id}-${aIdx}`,
@@ -440,8 +460,10 @@ export default function CourseClassroomPage({ params }: ClassroomPageProps) {
   // Filtrado de materiales
   const filteredMaterials = useMemo(() => {
     return materials.filter((item) => {
-      const matchesSearch = item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.fileInfo.extension.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchesSearch =
+        item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        item.fileInfo.extension.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        item.fileInfo.label.toLowerCase().includes(searchQuery.toLowerCase());
 
       const matchesCategory = categoryFilter === 'all' || item.fileInfo.category === categoryFilter;
 
@@ -449,7 +471,10 @@ export default function CourseClassroomPage({ params }: ClassroomPageProps) {
     });
   }, [materials, searchQuery, categoryFilter]);
 
-  const renderIcon = (category: string, className = "w-5 h-5") => {
+  const renderIcon = (category: string, extension?: string, className = "w-5 h-5") => {
+    if (extension === 'CLASSROOM') {
+      return <GraduationCap className={`${className} text-emerald-600 dark:text-emerald-400`} />;
+    }
     switch (category) {
       case 'excel':
         return <FileSpreadsheet className={`${className} text-emerald-500`} />;
@@ -465,6 +490,8 @@ export default function CourseClassroomPage({ params }: ClassroomPageProps) {
         return <ImageIcon className={`${className} text-cyan-500`} />;
       case 'geo':
         return <MapPin className={`${className} text-teal-500`} />;
+      case 'link':
+        return <Link2 className={`${className} text-sky-500`} />;
       default:
         return <FileCheck className={`${className} text-zinc-500`} />;
     }
@@ -606,6 +633,102 @@ export default function CourseClassroomPage({ params }: ClassroomPageProps) {
                   <span>¿Ya eres alumno? Inicia Sesión</span>
                 </Link>
               )}
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  // CURSO ALOJADO EN GOOGLE CLASSROOM (REDIRECCIÓN CONTROLADA)
+  if (isEnrolled && course?.classroom_url) {
+    return (
+      <div className="min-h-screen bg-zinc-950 text-white flex flex-col">
+        <header className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="relative w-8 h-8 rounded-lg overflow-hidden shrink-0">
+              <Image src="/logo.png" alt="Click Agro" fill sizes="32px" className="object-contain" priority />
+            </div>
+            <span className="text-sm font-black tracking-tight text-white">
+              ACADEMIA <span className="text-agro-400">CLICK AGRO</span>
+            </span>
+          </div>
+          <Link
+            href="/dashboard"
+            className="text-xs font-semibold text-zinc-400 hover:text-white flex items-center gap-1.5 transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Volver a Mis Cursos</span>
+          </Link>
+        </header>
+
+        <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
+          <div className="max-w-lg w-full bg-zinc-900 border border-zinc-800 rounded-3xl p-6 sm:p-8 text-center shadow-2xl space-y-5">
+            <div className="w-16 h-16 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center mx-auto">
+              <GraduationCap className="w-8 h-8" />
+            </div>
+
+            <div className="space-y-2">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-950/70 text-emerald-300 border border-emerald-800">
+                <Link2 className="w-3.5 h-3.5 text-emerald-400" />
+                Curso alojado en Google Classroom
+              </span>
+              <h1 className="text-xl sm:text-2xl font-black text-white">
+                {course.title}
+              </h1>
+              <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                {isRedirectingToClassroom
+                  ? 'Validamos tu matrícula correctamente. Te estamos redirigiendo a Google Classroom para acceder al material del curso...'
+                  : 'Tu matrícula está activa. Hacé clic en el botón de abajo para ingresar al material del curso en Google Classroom.'}
+              </p>
+            </div>
+
+            {courseValidity && (
+              <div className="p-3.5 rounded-2xl bg-zinc-950/80 border border-zinc-800 text-xs text-zinc-300 flex items-center justify-between gap-3">
+                <span className="flex items-center gap-2 text-zinc-400">
+                  <Calendar className="w-4 h-4 text-agro-400 shrink-0" />
+                  <span>Vigencia del curso:</span>
+                </span>
+                <span className="font-bold text-emerald-400">
+                  {courseValidity.status === 'unlimited'
+                    ? 'Acceso Docente Permanente'
+                    : courseValidity.formatted_expires_at
+                    ? `Activa hasta el ${courseValidity.formatted_expires_at}`
+                    : `${courseValidity.days_remaining} días restantes`}
+                </span>
+              </div>
+            )}
+
+            <div className="space-y-3 pt-1">
+              <a
+                href={course.classroom_url}
+                className="w-full inline-flex items-center justify-center gap-2 px-6 py-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition-all shadow-lg shadow-emerald-600/25"
+              >
+                {isRedirectingToClassroom && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>Ir a Google Classroom</span>
+                <ExternalLink className="w-4 h-4" />
+              </a>
+
+              {course.zoom_link && (
+                <a
+                  href={course.zoom_link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-300 font-semibold text-xs transition-colors"
+                >
+                  <Video className="w-4 h-4" />
+                  <span>Acceder a la Clase en Vivo (Zoom)</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
+
+              <Link
+                href="/dashboard"
+                className="w-full inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl border border-zinc-700 hover:bg-zinc-800 text-zinc-300 font-semibold text-xs transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Volver a Mis Cursos</span>
+              </Link>
             </div>
           </div>
         </main>
@@ -1039,6 +1162,7 @@ export default function CourseClassroomPage({ params }: ClassroomPageProps) {
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs no-scrollbar">
               {[
                 { id: 'all', label: 'Todos' },
+                { id: 'link', label: 'Classroom / Drive' },
                 { id: 'excel', label: 'Planillas Excel' },
                 { id: 'pdf', label: 'Documentos PDF' },
                 { id: 'video', label: 'Videos' },
@@ -1107,7 +1231,7 @@ export default function CourseClassroomPage({ params }: ClassroomPageProps) {
                     {/* CONTENIDO DEL RECURSO */}
                     <div className="flex items-center gap-3 min-w-0 flex-1 pr-2">
                       <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border transition-all ${fileInfo.iconBg}`}>
-                        {renderIcon(fileInfo.category)}
+                        {renderIcon(fileInfo.category, fileInfo.extension)}
                       </div>
                       <div className="truncate">
                         <p className={`text-xs sm:text-sm font-bold truncate transition-colors ${
@@ -1133,17 +1257,34 @@ export default function CourseClassroomPage({ params }: ClassroomPageProps) {
                       </div>
                     </div>
 
-                    {/* BOTÓN DE DESCARGA DIRECTA */}
-                    <a
-                      href={item.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      download
-                      className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-500 hover:text-white bg-zinc-100 hover:bg-agro-500 dark:bg-zinc-800 dark:hover:bg-agro-600 transition-all shrink-0 shadow-2xs"
-                      title={`Descargar ${item.title}`}
-                    >
-                      <Download className="w-4 h-4" />
-                    </a>
+                    {/* BOTÓN DE ACCESO / DESCARGA */}
+                    {fileInfo.isExternalLink || fileInfo.category === 'link' ? (
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`inline-flex items-center gap-1.5 px-3 h-9 rounded-xl text-xs font-bold border transition-all shrink-0 shadow-2xs ${
+                          fileInfo.extension === 'CLASSROOM'
+                            ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 hover:bg-emerald-600 hover:text-white dark:bg-emerald-950/40 dark:hover:bg-emerald-600 border-emerald-200 dark:border-emerald-800/60'
+                            : 'text-sky-700 dark:text-sky-300 bg-sky-50 hover:bg-sky-600 hover:text-white dark:bg-sky-950/40 dark:hover:bg-sky-600 border-sky-200 dark:border-sky-800/60'
+                        }`}
+                        title={`Abrir ${item.title}`}
+                      >
+                        <span>{fileInfo.extension === 'CLASSROOM' ? 'Ir a Classroom' : 'Abrir'}</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    ) : (
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        download
+                        className="w-9 h-9 rounded-xl flex items-center justify-center text-zinc-500 hover:text-white bg-zinc-100 hover:bg-agro-500 dark:bg-zinc-800 dark:hover:bg-agro-600 transition-all shrink-0 shadow-2xs"
+                        title={`Descargar ${item.title}`}
+                      >
+                        <Download className="w-4 h-4" />
+                      </a>
+                    )}
                   </div>
                 );
               })}
