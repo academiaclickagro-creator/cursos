@@ -153,9 +153,7 @@ export async function GET(req: NextRequest) {
       raw: sanitizedRawList,
     }, {
       headers: {
-        'Cache-Control': isAdmin
-          ? 'private, no-store, max-age=0'
-          : 'public, s-maxage=10, stale-while-revalidate=60',
+        'Cache-Control': 'no-store, max-age=0',
       },
     });
   } catch (err: any) {
