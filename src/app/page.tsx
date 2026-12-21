@@ -554,7 +554,7 @@ export default function HomePage() {
                     </div>
 
                     {/* Cintillo compacto de cuotas con Mercado Pago */}
-                    <div className="mb-3.5 px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200/80 dark:border-zinc-700/60 flex items-center justify-between gap-2.5">
+                    <div className="mb-3.5 px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800/60 border border-black dark:border-black/80 flex items-center justify-between gap-2.5">
                       <div className="min-w-0">
                         <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5 leading-none">
                           <CreditCard className="w-3.5 h-3.5 text-agro-600 dark:text-agro-400 shrink-0" />

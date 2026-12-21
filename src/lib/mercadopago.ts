@@ -536,6 +536,27 @@ export function verifyMercadoPagoWebhookSignature(params: {
     };
   }
 
+  // Protección contra replay: validar que el timestamp no sea demasiado antiguo
+  const MAX_TIMESTAMP_AGE_SECONDS = 300; // 5 minutos
+  const currentTimestamp = Math.floor(Date.now() / 1000);
+  const eventTimestamp = Number(ts);
+
+  if (isNaN(eventTimestamp) || eventTimestamp < 0) {
+    return {
+      valid: false,
+      skipped: false,
+      reason: 'invalid_timestamp',
+    };
+  }
+
+  if (currentTimestamp - eventTimestamp > MAX_TIMESTAMP_AGE_SECONDS) {
+    return {
+      valid: false,
+      skipped: false,
+      reason: 'timestamp_too_old_replay_attack',
+    };
+  }
+
   const manifestSegments: string[] = [];
   if (params.dataId && params.dataId.trim() !== '') {
     manifestSegments.push(`id:${params.dataId.trim().toLowerCase()};`);
@@ -574,11 +595,12 @@ export function verifyMercadoPagoWebhookSignature(params: {
 /**
  * Instancia legacy conservada solo por compatibilidad retroactiva.
  * Utilizar `getMercadoPagoClient()` en todos los endpoints de API.
+ * 
+ * ADVERTENCIA: Esta instancia se inicializa con un token placeholder que
+ * debe ser reemplazado con credenciales válidas antes de su uso.
  */
 export const mpClient = new MercadoPagoConfig({
-  accessToken:
-    getMercadoPagoAccessToken() ||
-    'TEST-0000000000000000-000000-00000000000000000000000000000000-000000000',
+  accessToken: 'PLACEHOLDER_TOKEN_NO_CONFIGURADO',
   options: {
     timeout: 10000,
   },

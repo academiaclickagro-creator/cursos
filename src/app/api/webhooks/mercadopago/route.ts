@@ -4,6 +4,7 @@ import { Payment } from 'mercadopago';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import {
   getMercadoPagoClient,
+  getMercadoPagoWebhookSecret,
   loadMercadoPagoSettings,
   MercadoPagoConfigError,
   resolveAppBaseUrl,
@@ -59,119 +60,125 @@ export async function POST(request: Request) {
       return NextResponse.json({ received: true, ignored: true, event: eventType }, { status: 200 });
     }
 
-    const isDevSimulation =
-      process.env.NODE_ENV !== 'production' && Boolean(body?._is_simulation);
+    const isProduction = process.env.NODE_ENV === 'production';
+    const isDevSimulation = false; // Desactivado para pruebas de seguridad
 
-    // 1. Validación de firma HMAC (x-signature + x-request-id + data.id) si MP_WEBHOOK_SECRET está configurado
-    // Sincroniza los secretos guardados en site_settings (mp_webhook_secret / mp_access_token).
+    // 1. Validación de formato de paymentId (previene ataques DoS y llamadas API innecesarias)
+    if (!/^[a-zA-Z0-9_-]{10,}$/.test(String(paymentId))) {
+      console.warn(`[WEBHOOK_MP] paymentId inválido: ${paymentId}. Ignorando.`);
+      return NextResponse.json(
+        { received: true, ignored: true, reason: 'invalid_payment_id_format' },
+        { status: 200 }
+      );
+    }
+
+    // 2. Sincronizar credenciales y validar configuración en producción
     await loadMercadoPagoSettings();
-    if (!isDevSimulation) {
-      const xSignature = request.headers.get('x-signature');
-      const xRequestId = request.headers.get('x-request-id');
 
-      const sigResult = verifyMercadoPagoWebhookSignature({
-        xSignature,
-        xRequestId,
-        dataId: String(queryDataId || paymentId),
-      });
-
-      if (sigResult.skipped) {
-        console.warn(
-          '[WEBHOOK_MP] MP_WEBHOOK_SECRET no configurado: se omite validación HMAC y se verifica el pago contra la API oficial de Mercado Pago.'
-        );
-      } else if (!sigResult.valid) {
-        console.error(
-          `[WEBHOOK_MP_SECURITY] Firma HMAC inválida para paymentId=${paymentId} (motivo: ${sigResult.reason}).`
-        );
+    // 2.1 Verificar que el webhook secret esté configurado en producción
+    if (isProduction) {
+      const webhookSecret = getMercadoPagoWebhookSecret();
+      if (!webhookSecret) {
+        console.error('[WEBHOOK_MP_PRODUCTION] MP_WEBHOOK_SECRET no está configurado. Los pagos no pueden procesarse en producción sin este secreto.');
         return NextResponse.json(
-          { error: 'Firma de webhook inválida.', reason: sigResult.reason },
-          { status: 401 }
+          {
+            error: 'Error de configuración: El webhook secret de Mercado Pago no está configurado. Contacta al administrador.',
+            code: 'MP_WEBHOOK_SECRET_REQUIRED'
+          },
+          { status: 503 }
         );
-      } else {
-        console.log(`[WEBHOOK_MP] Firma HMAC verificada correctamente para paymentId=${paymentId}.`);
       }
     }
 
-    // 2. Consultar el estado oficial del pago contra la API de Mercado Pago (o simulación solo en dev)
+    // 3. Validación de firma HMAC (obligatoria en producción)
+    const xSignature = request.headers.get('x-signature');
+    const xRequestId = request.headers.get('x-request-id');
+
+    const sigResult = verifyMercadoPagoWebhookSignature({
+      xSignature,
+      xRequestId,
+      dataId: String(queryDataId || paymentId),
+    });
+
+    if (sigResult.skipped) {
+      // En producción, esto no debería ocurrir porque ya se verificó que el secreto existe
+      if (isProduction) {
+        console.error(
+          `[WEBHOOK_MP_SECURITY] CRÍTICO: El webhook secret parece no estar disponible en producción para paymentId=${paymentId}.`
+        );
+        return NextResponse.json(
+          { error: 'Error de configuración: El webhook secret no está disponible.', reason: 'webhook_secret_missing' },
+          { status: 503 }
+        );
+      }
+      console.warn(
+        '[WEBHOOK_MP] MP_WEBHOOK_SECRET no configurado: se omite validación HMAC y se verifica el pago contra la API oficial de Mercado Pago.'
+      );
+    } else if (!sigResult.valid) {
+      console.error(
+        `[WEBHOOK_MP_SECURITY] Firma HMAC inválida para paymentId=${paymentId} (motivo: ${sigResult.reason}).`
+      );
+      return NextResponse.json(
+        { error: 'Firma de webhook inválida.', reason: sigResult.reason },
+        { status: 401 }
+      );
+    } else {
+      console.log(`[WEBHOOK_MP] Firma HMAC verificada correctamente para paymentId=${paymentId}.`);
+    }
+
+    // 4. Consultar el estado oficial del pago contra la API de Mercado Pago
     let paymentData: any;
 
-    if (isDevSimulation) {
-      console.log(`[WEBHOOK_MP_SIMULATION] Modo simulación local activado para ID: ${paymentId}`);
-      paymentData = body._simulation_payment_data || {
-        id: paymentId,
-        status: body.status || 'approved',
-        status_detail: 'accredited',
-        transaction_amount: body.amount || 45000,
-        payer: {
-          email: body.email || 'alumno.prueba@clickagro.com.ar',
-          first_name: body.first_name || 'Carlos',
-          last_name: body.last_name || 'Gómez',
-        },
-        metadata: {
-          user_id: body.user_id || null,
-          buyer_email: body.email || 'alumno.prueba@clickagro.com.ar',
-          user_email: body.email || 'alumno.prueba@clickagro.com.ar',
-          buyer_name: [body.first_name, body.last_name].filter(Boolean).join(' ') || null,
-          buyer_phone: body.phone || null,
-          course_id: body.course_id || null,
-          combo_id: body.combo_id || null,
-          coupon_id: body.coupon_id || null,
-          amount_paid: body.amount || 45000,
-        },
-      };
-    } else {
-      let mpClient;
-      try {
-        mpClient = getMercadoPagoClient();
-      } catch (configErr) {
-        if (configErr instanceof MercadoPagoConfigError) {
-          console.error('[WEBHOOK_MP_CONFIG_ERROR]', configErr.message);
-          return NextResponse.json(
-            { error: configErr.message, code: configErr.code },
-            { status: 503 }
-          );
-        }
-        throw configErr;
-      }
-
-      const paymentInstance = new Payment(mpClient);
-      try {
-        paymentData = await paymentInstance.get({ id: String(paymentId) });
-      } catch (mpErr: any) {
-        const statusCode = mpErr?.status || mpErr?.statusCode;
-        console.error(
-          `[WEBHOOK_MP] Error al consultar pago ${paymentId} en Mercado Pago (status=${statusCode}):`,
-          mpErr
-        );
-        if (statusCode === 401 || statusCode === 403) {
-          return NextResponse.json(
-            {
-              error:
-                'Mercado Pago rechazó el MP_ACCESS_TOKEN al consultar el pago. Verificá que el token en el servidor sea válido.',
-              code: 'MP_INVALID_TOKEN',
-            },
-            { status: 502 }
-          );
-        }
-        // Si Mercado Pago devuelve 404 (pago inexistente), responder 200 para evitar reintentos infinitos.
-        // Si es error de red o 5xx, devolver 500 para que Mercado Pago reintente.
-        if (statusCode === 404) {
-          return NextResponse.json(
-            { received: true, ignored: true, reason: 'payment_not_found' },
-            { status: 200 }
-          );
-        }
+    let mpClient;
+    try {
+      mpClient = getMercadoPagoClient();
+    } catch (configErr) {
+      if (configErr instanceof MercadoPagoConfigError) {
+        console.error('[WEBHOOK_MP_CONFIG_ERROR]', configErr.message);
         return NextResponse.json(
-          { error: 'Error transitorio consultando pago en Mercado Pago' },
-          { status: 500 }
+          { error: configErr.message, code: configErr.code },
+          { status: 503 }
         );
       }
+      throw configErr;
+    }
+
+    const paymentInstance = new Payment(mpClient);
+    try {
+      paymentData = await paymentInstance.get({ id: String(paymentId) });
+    } catch (mpErr: any) {
+      const statusCode = mpErr?.status || mpErr?.statusCode;
+      console.error(
+        `[WEBHOOK_MP] Error al consultar pago ${paymentId} en Mercado Pago (status=${statusCode})`
+      );
+      if (statusCode === 401 || statusCode === 403) {
+        return NextResponse.json(
+          {
+            error:
+              'Mercado Pago rechazó el MP_ACCESS_TOKEN al consultar el pago. Verificá que el token en el servidor sea válido.',
+            code: 'MP_INVALID_TOKEN',
+          },
+          { status: 502 }
+        );
+      }
+      // Si Mercado Pago devuelve 404 (pago inexistente), responder 200 para evitar reintentos infinitos.
+      // Si es error de red o 5xx, devolver 500 para que Mercado Pago reintente.
+      if (statusCode === 404) {
+        return NextResponse.json(
+          { received: true, ignored: true, reason: 'payment_not_found' },
+          { status: 200 }
+        );
+      }
+      return NextResponse.json(
+        { error: 'Error transitorio consultando pago en Mercado Pago' },
+        { status: 500 }
+      );
     }
 
     const paymentStatus = paymentData?.status;
     const paymentIdStr = paymentData?.id?.toString() || String(paymentId);
 
-    // 3. Manejo de revocación por reembolso, contracargo o cancelación
+    // 5. Manejo de revocación por reembolso, contracargo o cancelación
     if (
       paymentStatus === 'refunded' ||
       paymentStatus === 'charged_back' ||
@@ -201,7 +208,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // 4. Validación estricta: pending / in_process / authorized / rejected NUNCA otorgan acceso
+    // 6. Validación estricta: pending / in_process / authorized / rejected NUNCA otorgan acceso
     if (
       paymentStatus === 'pending' ||
       paymentStatus === 'in_process' ||
@@ -236,7 +243,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // 5. Control de Idempotencia: verificar si este payment_id ya fue procesado
+    // 7. Control de Idempotencia: verificar si este payment_id ya fue procesado
     const { data: existingEnrollment, error: idempErr } = await supabaseAdmin
       .from('enrollments')
       .select('id')
@@ -253,7 +260,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ received: true, already_processed: true }, { status: 200 });
     }
 
-    // 6. Extraer metadata y external_reference del pago verificado
+    // 8. Extraer metadata y external_reference del pago verificado
     const metadata = paymentData.metadata || {};
     let externalRefData: Record<string, any> = {};
     if (paymentData.external_reference) {

@@ -265,9 +265,17 @@ export default function AdminConfiguracionPage() {
         'La Public Key debe comenzar con "TEST-" o "APP_USR-" y tener al menos 20 caracteres.';
     }
 
-    // Secreto de firma del webhook (opcional)
+    // Secreto de firma del webhook (obligatorio en producción)
     const mpSecret = mpWebhookSecret.trim();
-    if (mpSecret !== '' && (mpSecret.length < 16 || /placeholder|tu_webhook|cambiar/i.test(mpSecret))) {
+    const isProduction = process.env.NODE_ENV === 'production';
+    
+    if (isProduction) {
+      if (mpSecret === '') {
+        errors.mpWebhookSecret = 'El secreto del webhook es obligatorio en producción. Configúralo en tu panel de Mercado Pago › Webhooks.';
+      } else if (mpSecret.length < 16 || /placeholder|tu_webhook|cambiar/i.test(mpSecret)) {
+        errors.mpWebhookSecret = 'El secreto del webhook debe tener al menos 16 caracteres y no puede ser un valor de plantilla.';
+      }
+    } else if (mpSecret !== '' && (mpSecret.length < 16 || /placeholder|tu_webhook|cambiar/i.test(mpSecret))) {
       errors.mpWebhookSecret = 'El secreto del webhook debe tener al menos 16 caracteres y no puede ser un valor de plantilla.';
     }
 
