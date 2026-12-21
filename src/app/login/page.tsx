@@ -4,6 +4,7 @@ import React, { useState, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
+import { isMasterAdminEmail } from '@/lib/adminConfig';
 import { 
   LogIn, 
   Mail, 
@@ -72,7 +73,7 @@ function LoginContent() {
             .eq('id', data.user.id)
             .maybeSingle();
 
-          const isMasterAdmin = data.user.email?.toLowerCase() === 'academiaclickagro@gmail.com';
+          const isMasterAdmin = isMasterAdminEmail(data.user.email);
           if (profile?.role === 'admin' || profile?.role === 'teacher' || isMasterAdmin) {
             router.push('/admin');
             return;

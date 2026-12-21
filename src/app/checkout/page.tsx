@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { isMasterAdminEmail } from '@/lib/adminConfig';
 import Image from 'next/image';
 import { 
   ShieldCheck, 
@@ -90,7 +91,7 @@ function CheckoutContent() {
           const isAdminAccount =
             prof?.role === 'admin' ||
             meta.role === 'admin' ||
-            currentUser.email?.toLowerCase() === 'academiaclickagro@gmail.com';
+            isMasterAdminEmail(currentUser.email);
           if (isAdminAccount) {
             setCanSimulate(true);
           }

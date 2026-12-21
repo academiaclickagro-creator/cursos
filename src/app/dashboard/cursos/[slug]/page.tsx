@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { isMasterAdminEmail } from '@/lib/adminConfig';
 import { 
   CheckSquare, 
   Square, 
@@ -157,7 +158,7 @@ export default function CourseClassroomPage({ params }: ClassroomPageProps) {
         setCourse(courseData);
 
         // Validar matrícula aprobada o rol admin/docente
-        const isMasterAdmin = user.email?.toLowerCase() === 'academiaclickagro@gmail.com';
+        const isMasterAdmin = isMasterAdminEmail(user.email);
         const isAdminOrTeacher = userProfile.role === 'admin' || userProfile.role === 'teacher' || isMasterAdmin;
 
         const { data: hasAccess } = await supabaseBrowser

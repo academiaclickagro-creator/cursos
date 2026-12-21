@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { isMasterAdminEmail } from '@/lib/adminConfig';
 import { 
   GraduationCap, 
   BookOpen, 
@@ -54,7 +55,7 @@ export default function StudentDashboardPage() {
         const isSystemAdmin = profileData?.role === 'admin' || 
           profileData?.role === 'teacher' || 
           user.user_metadata?.role === 'admin' || 
-          user.email?.toLowerCase() === 'academiaclickagro@gmail.com';
+          isMasterAdminEmail(user.email);
 
         setProfile(profileData ? { 
           ...profileData, 

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Menu, X, GraduationCap, LayoutDashboard, User, Calendar } from 'lucide-react';
 import { supabaseBrowser } from '@/lib/supabaseBrowser';
+import { isMasterAdminEmail } from '@/lib/adminConfig';
 
 export const Navbar: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -21,7 +22,7 @@ export const Navbar: React.FC = () => {
           .select('role, full_name')
           .eq('id', data.user.id)
           .maybeSingle();
-        const isMaster = data.user.email?.toLowerCase() === 'academiaclickagro@gmail.com';
+        const isMaster = isMasterAdminEmail(data.user.email);
         if (isMaster) {
           setUserRole('admin');
         } else if (profile) {

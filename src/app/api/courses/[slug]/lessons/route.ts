@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { isMasterAdminEmail } from '@/lib/adminConfig';
 
 interface RouteParams {
   params: {
@@ -54,7 +55,7 @@ export async function GET(request: Request, { params }: RouteParams) {
       .eq('id', user.id)
       .maybeSingle();
 
-    const isMasterAdmin = user.email?.toLowerCase() === 'academiaclickagro@gmail.com';
+    const isMasterAdmin = isMasterAdminEmail(user.email);
     const isAdminOrTeacher = profile?.role === 'admin' || profile?.role === 'teacher' || isMasterAdmin;
 
     const { data: hasAccessData } = await supabaseAdmin

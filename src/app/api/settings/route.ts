@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { isValidMercadoPagoCredential } from '@/lib/mercadopago';
+import { isMasterAdminEmail } from '@/lib/adminConfig';
 
 export const dynamic = 'force-dynamic';
 
@@ -91,10 +92,10 @@ export async function GET(req: NextRequest) {
       } else {
         const { data: profile } = await supabaseAdmin
           .from('profiles')
-          .select('role')
+          .select('role, email')
           .eq('id', authUserId)
           .maybeSingle();
-        isAdmin = profile?.role === 'admin';
+        isAdmin = profile?.role === 'admin' || isMasterAdminEmail(profile?.email);
       }
     }
 
@@ -205,11 +206,11 @@ export async function PUT(req: NextRequest) {
     if (authUserId) {
       const { data: userProfile, error: profileErr } = await supabaseAdmin
         .from('profiles')
-        .select('role')
+        .select('role, email')
         .eq('id', authUserId)
         .maybeSingle();
 
-      if (profileErr || userProfile?.role !== 'admin') {
+      if (profileErr || (userProfile?.role !== 'admin' && !isMasterAdminEmail(userProfile?.email))) {
         if (process.env.NODE_ENV === 'production' && authUserId !== 'dev-admin-id') {
           return NextResponse.json(
             { success: false, error: 'Acceso no autorizado. Se requiere rol de Administrador.' },

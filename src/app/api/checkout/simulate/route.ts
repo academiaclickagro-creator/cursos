@@ -3,10 +3,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { resolveAppBaseUrl } from '@/lib/mercadopago';
 import { sendDigitalAgendaGiftEmail, sendWelcomeStudentEmail } from '@/lib/resend';
+import { isMasterAdminEmail } from '@/lib/adminConfig';
 
 export const dynamic = 'force-dynamic';
-
-const MASTER_ADMIN_EMAIL = 'academiaclickagro@gmail.com';
 
 /**
  * Autoriza la simulación únicamente en entornos no productivos
@@ -46,7 +45,7 @@ async function authorizeSimulationRequest(req: NextRequest): Promise<{
   }
 
   const requester = authData.user;
-  if (requester.email?.toLowerCase() === MASTER_ADMIN_EMAIL) {
+  if (isMasterAdminEmail(requester.email)) {
     return { allowed: true };
   }
 

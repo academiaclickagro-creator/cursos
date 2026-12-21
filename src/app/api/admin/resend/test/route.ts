@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { sendTestEmail } from '@/lib/resend';
+import { isMasterAdminEmail } from '@/lib/adminConfig';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +19,7 @@ export async function POST(req: NextRequest) {
         .maybeSingle();
 
       if (process.env.NODE_ENV === 'production' && authUserId !== 'dev-admin-id') {
-        if (!userProfile || userProfile.role !== 'admin') {
+        if (!userProfile || (userProfile.role !== 'admin' && !isMasterAdminEmail(userProfile.email))) {
           return NextResponse.json(
             { success: false, error: 'Acceso no autorizado. Se requiere rol de administrador.' },
             { status: 403 }

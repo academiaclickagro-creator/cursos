@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ShieldAlert, ArrowLeft, Loader2 } from 'lucide-react';
 import { supabaseBrowser } from '@/lib/supabaseBrowser';
 import { AdminSidebar } from '@/components/admin/AdminSidebar';
+import { isMasterAdminEmail } from '@/lib/adminConfig';
 
 export default function AdminLayout({
   children,
@@ -46,7 +47,7 @@ export default function AdminLayout({
           .eq('id', user.id)
           .maybeSingle();
 
-        const isMasterAdmin = user.email?.toLowerCase() === 'academiaclickagro@gmail.com';
+        const isMasterAdmin = isMasterAdminEmail(user.email);
         const role = isMasterAdmin ? 'admin' : (profileData?.role || user.user_metadata?.role || 'student');
         const hasAccess = role === 'admin' || role === 'teacher' || isMasterAdmin || process.env.NODE_ENV === 'development';
 
