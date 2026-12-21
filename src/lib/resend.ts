@@ -2,7 +2,7 @@ import { Resend } from 'resend';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 
 const fallbackResendApiKey = process.env.RESEND_API_KEY || 're_placeholder_key';
-const fallbackSenderEmail = process.env.RESEND_FROM_EMAIL || 'Academia Click Agro <notificaciones@clickagro.com.ar>';
+const fallbackSenderEmail = process.env.RESEND_FROM_EMAIL || 'Academia Click Agro <notificaciones@academiaclickagro.com.ar>';
 
 // Instancia fallback para compatibilidad retroactiva
 export const resend = new Resend(fallbackResendApiKey);

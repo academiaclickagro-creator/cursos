@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { isValidMercadoPagoCredential } from '@/lib/mercadopago';
-import { isMasterAdminEmail } from '@/lib/adminConfig';
+import { getOptionalAuth, requireAdmin } from '@/lib/serverAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,7 +28,7 @@ const DEFAULT_SITE_SETTINGS: Record<string, { value: string; description: string
     description: 'Bandeja de correo destino para alertas de preguntas formuladas por alumnos',
   },
   resend_from_email: {
-    value: 'Academia Click Agro <notificaciones@clickagro.com.ar>',
+    value: 'Academia Click Agro <notificaciones@academiaclickagro.com.ar>',
     description: 'Remitente oficial de correos transaccionales',
   },
   resend_api_key: {
@@ -82,22 +82,8 @@ const SECRET_SETTING_KEYS = new Set(
 );
 export async function GET(req: NextRequest) {
   try {
-    const searchParams = req.nextUrl.searchParams;
-    const authUserId = searchParams.get('userId');
-
-    let isAdmin = false;
-    if (authUserId) {
-      if (process.env.NODE_ENV === 'development' || authUserId === 'dev-admin-id') {
-        isAdmin = true;
-      } else {
-        const { data: profile } = await supabaseAdmin
-          .from('profiles')
-          .select('role, email')
-          .eq('id', authUserId)
-          .maybeSingle();
-        isAdmin = profile?.role === 'admin' || isMasterAdminEmail(profile?.email);
-      }
-    }
+    const auth = await getOptionalAuth(req);
+    const isAdmin = Boolean(auth?.isAdmin);
 
     // Intentar leer de la tabla site_settings
     const { data, error } = await supabaseAdmin
@@ -154,15 +140,22 @@ export async function GET(req: NextRequest) {
       }
     });
 
+    const sanitizedRawList = rawList.map((row) => ({
+      ...row,
+      value: SECRET_SETTING_KEYS.has(row.key) && !isAdmin ? '' : row.value,
+    }));
+
     return NextResponse.json({
       success: true,
       source: 'database',
       tableExists: true,
       settings: settingsMap,
-      raw: rawList,
+      raw: sanitizedRawList,
     }, {
       headers: {
-        'Cache-Control': 'public, s-maxage=10, stale-while-revalidate=60',
+        'Cache-Control': isAdmin
+          ? 'private, no-store, max-age=0'
+          : 'public, s-maxage=10, stale-while-revalidate=60',
       },
     });
   } catch (err: any) {
@@ -192,32 +185,17 @@ export async function GET(req: NextRequest) {
  */
 export async function PUT(req: NextRequest) {
   try {
+    const auth = await requireAdmin(req);
+    if (!auth.ok) return auth.response;
+
     const body = await req.json();
-    const { settings, authUserId } = body;
+    const { settings } = body;
 
     if (!settings || typeof settings !== 'object') {
       return NextResponse.json(
         { success: false, error: 'Formato de configuración inválido' },
         { status: 400 }
       );
-    }
-
-    // Validar autorización de administrador
-    if (authUserId) {
-      const { data: userProfile, error: profileErr } = await supabaseAdmin
-        .from('profiles')
-        .select('role, email')
-        .eq('id', authUserId)
-        .maybeSingle();
-
-      if (profileErr || (userProfile?.role !== 'admin' && !isMasterAdminEmail(userProfile?.email))) {
-        if (process.env.NODE_ENV === 'production' && authUserId !== 'dev-admin-id') {
-          return NextResponse.json(
-            { success: false, error: 'Acceso no autorizado. Se requiere rol de Administrador.' },
-            { status: 403 }
-          );
-        }
-      }
     }
 
     // Validaciones de negocio:

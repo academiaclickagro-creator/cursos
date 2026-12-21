@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { getAppUrlStatus, getMercadoPagoStatus, loadMercadoPagoSettings } from '@/lib/mercadopago';
+import { requireAdmin } from '@/lib/serverAuth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
+  const auth = await requireAdmin(req);
+  if (!auth.ok) return auth.response;
+
   const startTime = Date.now();
 
   // 1. Verificación Supabase
@@ -81,7 +85,7 @@ export async function GET(req: NextRequest) {
   const resendFromEmail =
     dbResendFromEmail.trim() !== ''
       ? dbResendFromEmail.trim()
-      : process.env.RESEND_FROM_EMAIL || 'Academia Click Agro <notificaciones@clickagro.com.ar>';
+      : process.env.RESEND_FROM_EMAIL || 'Academia Click Agro <notificaciones@academiaclickagro.com.ar>';
 
   const adminAlertEmail = process.env.ADMIN_ALERT_EMAIL || 'profesores@clickagro.com.ar';
 

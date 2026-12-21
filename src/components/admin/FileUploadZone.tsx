@@ -19,6 +19,7 @@ import {
   GraduationCap
 } from 'lucide-react';
 import { detectFileType, suggestTitleFromUrl } from '@/lib/fileFormatUtils';
+import { authFetch } from '@/lib/authFetch';
 
 export interface UploadedFileItem {
   id?: string;
@@ -137,7 +138,7 @@ export const ImageUploadZone: React.FC<ImageUploadZoneProps> = ({
       formData.append('file', file);
       formData.append('folder', folder);
 
-      const res = await fetch('/api/admin/upload', {
+      const res = await authFetch('/api/admin/upload', {
         method: 'POST',
         body: formData,
       });
@@ -354,7 +355,7 @@ export const MultiResourceUploadZone: React.FC<MultiResourceUploadZoneProps> = (
     formData.append('file', file);
     formData.append('folder', folder);
 
-    const res = await fetch('/api/admin/upload', {
+    const res = await authFetch('/api/admin/upload', {
       method: 'POST',
       body: formData,
     });

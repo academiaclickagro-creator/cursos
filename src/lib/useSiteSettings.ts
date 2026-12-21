@@ -17,7 +17,7 @@ const DEFAULT_SETTINGS: SiteSettingsMap = {
   whatsapp_number: '5491100000000',
   support_email: 'contacto@clickagro.com.ar',
   teacher_alert_email: 'profesores@clickagro.com.ar',
-  resend_from_email: 'Academia Click Agro <notificaciones@clickagro.com.ar>',
+  resend_from_email: 'Academia Click Agro <notificaciones@academiaclickagro.com.ar>',
   is_maintenance_mode: 'false',
   pending_payment_message:
     'Si abonaste mediante Pago Fácil, Rapipago o Red Link, la acreditación puede demorar entre unas horas y 1 día hábil. Tan pronto como Mercado Pago nos notifique, se habilitará tu acceso de manera 100% automática.',

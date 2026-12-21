@@ -16,6 +16,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { supabaseBrowser } from '@/lib/supabaseBrowser';
+import { authFetch } from '@/lib/authFetch';
 
 const ARGENTINA_TZ = 'America/Argentina/Buenos_Aires';
 
@@ -67,7 +68,7 @@ export default function AdminDashboardPage() {
     async function loadAdminData() {
       setIsLoading(true);
       try {
-        const res = await fetch('/api/admin/overview');
+        const res = await authFetch('/api/admin/overview', { cache: 'no-store' });
         const data = await res.json();
 
         if (data.success) {

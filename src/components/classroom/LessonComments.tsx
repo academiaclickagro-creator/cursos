@@ -15,6 +15,7 @@ import {
   HelpCircle,
   Sparkles
 } from 'lucide-react';
+import { authFetch } from '@/lib/authFetch';
 
 export interface CommentItem {
   id: string;
@@ -99,7 +100,7 @@ export const LessonComments: React.FC<LessonCommentsProps> = ({
     setErrorMessage(null);
 
     try {
-      const res = await fetch('/api/comments', {
+      const res = await authFetch('/api/comments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -153,7 +154,7 @@ export const LessonComments: React.FC<LessonCommentsProps> = ({
     setErrorMessage(null);
 
     try {
-      const res = await fetch('/api/comments', {
+      const res = await authFetch('/api/comments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -208,7 +209,7 @@ export const LessonComments: React.FC<LessonCommentsProps> = ({
   const handleDeleteComment = async (commentId: string) => {
     if (!confirm('¿Estás seguro de eliminar este comentario?')) return;
     try {
-      const res = await fetch(`/api/comments?id=${commentId}`, { method: 'DELETE' });
+      const res = await authFetch(`/api/comments?id=${commentId}`, { method: 'DELETE' });
       if (!res.ok) throw new Error('Error al eliminar');
 
       setComments((prev) =>

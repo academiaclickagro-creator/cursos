@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { sendNewQuestionNotificationEmail } from '@/lib/resend';
+import { requireAuth } from '@/lib/serverAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -63,16 +64,16 @@ export async function GET(req: NextRequest) {
  * Registra una consulta de un alumno o una respuesta del docente
  */
 export async function POST(req: NextRequest) {
+  const auth = await requireAuth(req);
+  if (!auth.ok) return auth.response;
+
   try {
     const body = await req.json();
-    const { lesson_id, user_id, content, parent_id = null } = body;
+    const { lesson_id, content, parent_id = null } = body;
+    const user_id = auth.context.user.id;
 
     if (!lesson_id || !content || !content.trim()) {
       return NextResponse.json({ error: 'Faltan parámetros requeridos (lesson_id, content)' }, { status: 400 });
-    }
-
-    if (!user_id) {
-      return NextResponse.json({ error: 'Usuario no autenticado' }, { status: 401 });
     }
 
     // 1. Insertar comentario en la tabla
@@ -153,12 +154,30 @@ export async function POST(req: NextRequest) {
  * Elimina una consulta o respuesta
  */
 export async function DELETE(req: NextRequest) {
+  const auth = await requireAuth(req);
+  if (!auth.ok) return auth.response;
+
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');
 
     if (!id) {
       return NextResponse.json({ error: 'Falta ID' }, { status: 400 });
+    }
+
+    if (!auth.context.isAdmin && !auth.context.isTeacher) {
+      const { data: existing } = await supabaseAdmin
+        .from('comments')
+        .select('user_id')
+        .eq('id', id)
+        .maybeSingle();
+
+      if (!existing || existing.user_id !== auth.context.user.id) {
+        return NextResponse.json(
+          { error: 'No tienes permiso para eliminar este comentario.' },
+          { status: 403 }
+        );
+      }
     }
 
     const { error } = await supabaseAdmin

@@ -549,11 +549,11 @@ export function verifyMercadoPagoWebhookSignature(params: {
     };
   }
 
-  if (currentTimestamp - eventTimestamp > MAX_TIMESTAMP_AGE_SECONDS) {
+  if (Math.abs(currentTimestamp - eventTimestamp) > MAX_TIMESTAMP_AGE_SECONDS) {
     return {
       valid: false,
       skipped: false,
-      reason: 'timestamp_too_old_replay_attack',
+      reason: 'timestamp_out_of_window_replay_attack',
     };
   }
 

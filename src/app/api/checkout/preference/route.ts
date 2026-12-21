@@ -107,16 +107,7 @@ export async function POST(request: Request) {
       }
     }
 
-    if (!resolvedUserId && user_id && typeof user_id === 'string' && user_id.trim()) {
-      const { data: profileById } = await supabaseAdmin
-        .from('profiles')
-        .select('id')
-        .eq('id', user_id.trim())
-        .maybeSingle();
-      if (profileById?.id) {
-        resolvedUserId = profileById.id;
-      }
-    }
+    // No aceptar user_id arbitrario desde el cliente sin sesión autenticada (Bearer token)
 
     if (!resolvedUserId) {
       const { data: profileByEmail } = await supabaseAdmin
@@ -469,7 +460,6 @@ export async function POST(request: Request) {
       {
         error: friendlyError,
         code: isAuthError ? 'MP_INVALID_TOKEN' : 'MP_PREFERENCE_ERROR',
-        details: error?.message || String(error),
       },
       { status: isAuthError ? 502 : 500 }
     );

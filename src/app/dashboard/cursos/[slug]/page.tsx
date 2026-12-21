@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { isMasterAdminEmail } from '@/lib/adminConfig';
+import { authFetch } from '@/lib/authFetch';
 import { 
   CheckSquare, 
   Square, 
@@ -178,7 +179,7 @@ export default function CourseClassroomPage({ params }: ClassroomPageProps) {
         // 2. Validar y registrar vigencia de 4 meses a partir del primer acceso
         let validityData: any = null;
         try {
-          const valRes = await fetch('/api/courses/validity', {
+          const valRes = await authFetch('/api/courses/validity', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({

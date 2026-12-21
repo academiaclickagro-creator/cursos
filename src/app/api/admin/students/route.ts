@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { requireAdmin } from '@/lib/serverAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,7 +33,10 @@ function formatArgentinaDate(iso?: string | null): string | null {
  * Retorna el listado completo de alumnos con sus datos personales, cursos adquiridos
  * (directos y por combos) y fechas de finalización / vencimiento (4 meses desde primer acceso).
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const auth = await requireAdmin(req, { allowTeacher: true });
+  if (!auth.ok) return auth.response;
+
   try {
     // 1. Perfiles de alumnos
     const { data: profilesList, error: profErr } = await supabaseAdmin
@@ -202,6 +206,9 @@ export async function GET() {
  * Actualiza datos personales (nombre, apellido, teléfono, email) y opcionalmente la contraseña de ingreso de un alumno.
  */
 export async function PATCH(req: NextRequest) {
+  const auth = await requireAdmin(req);
+  if (!auth.ok) return auth.response;
+
   try {
     const body = await req.json();
     const { id, first_name, last_name, phone, email, password } = body;
@@ -236,6 +243,20 @@ export async function PATCH(req: NextRequest) {
     }
 
     const fullName = `${cleanFirstName} ${cleanLastName}`.trim();
+
+    // Proteger cuentas de administrador/docente: no permitir editarlas desde la gestión de alumnos
+    const { data: targetProfile } = await supabaseAdmin
+      .from('profiles')
+      .select('role')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (targetProfile && targetProfile.role !== 'student') {
+      return NextResponse.json(
+        { error: 'No se pueden modificar cuentas administrativas o docentes desde este módulo.' },
+        { status: 403 }
+      );
+    }
 
     // Preservar user_metadata previo (como courses_progress)
     let currentMeta: Record<string, any> = {};

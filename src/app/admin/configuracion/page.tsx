@@ -25,6 +25,7 @@ import {
   CheckCheck
 } from 'lucide-react';
 import { supabaseBrowser } from '@/lib/supabaseBrowser';
+import { authFetch } from '@/lib/authFetch';
 import SecretInput from '@/components/ui/SecretInput';
 
 type TabType = 'contact' | 'resend' | 'payments' | 'business' | 'system';
@@ -101,7 +102,7 @@ export default function AdminConfiguracionPage() {
   
   // Resend
   const [resendApiKey, setResendApiKey] = useState('');
-  const [resendFromEmail, setResendFromEmail] = useState('Academia Click Agro <notificaciones@clickagro.com.ar>');
+  const [resendFromEmail, setResendFromEmail] = useState('Academia Click Agro <notificaciones@academiaclickagro.com.ar>');
 
   // Mercado Pago (claves guardadas en site_settings)
   const [mpPublicKey, setMpPublicKey] = useState('');
@@ -158,7 +159,7 @@ export default function AdminConfiguracionPage() {
       setCurrentUser(user);
 
       // 2. Obtener configuraciones del backend
-      const res = await fetch(`/api/settings?userId=${encodeURIComponent(user.id)}`, { cache: 'no-store' });
+      const res = await authFetch('/api/settings', { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         if (data?.settings) {
@@ -190,7 +191,7 @@ export default function AdminConfiguracionPage() {
   const checkSystemHealth = async () => {
     setCheckingSystem(true);
     try {
-      const res = await fetch('/api/admin/system-status', { cache: 'no-store' });
+      const res = await authFetch('/api/admin/system-status', { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         setSystemStatus(data);
@@ -311,7 +312,7 @@ export default function AdminConfiguracionPage() {
         authUserId: currentUser?.id,
       };
 
-      const res = await fetch('/api/settings', {
+      const res = await authFetch('/api/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -352,7 +353,7 @@ export default function AdminConfiguracionPage() {
 
     setTestingResend(true);
     try {
-      const res = await fetch('/api/admin/resend/test', {
+      const res = await authFetch('/api/admin/resend/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -416,7 +417,7 @@ VALUES
   ('whatsapp_number', '5491100000000', 'WhatsApp oficial'),
   ('support_email', 'contacto@clickagro.com.ar', 'Email de soporte'),
   ('teacher_alert_email', 'profesores@clickagro.com.ar', 'Email de alertas docentes'),
-  ('resend_from_email', 'Academia Click Agro <notificaciones@clickagro.com.ar>', 'Remitente oficial'),
+  ('resend_from_email', 'Academia Click Agro <notificaciones@academiaclickagro.com.ar>', 'Remitente oficial'),
   ('resend_api_key', '', 'API Key de Resend (re_...)'),
   ('is_maintenance_mode', 'false', 'Modo mantenimiento'),
   ('pending_payment_message', 'Si abonaste mediante Pago Fácil, Rapipago o Red Link, la acreditación puede demorar entre unas horas y 1 día hábil.', 'Mensaje pendiente'),
@@ -872,7 +873,7 @@ ON CONFLICT (key) DO NOTHING;`;
                       type="text"
                       value={resendFromEmail}
                       onChange={(e) => setResendFromEmail(e.target.value)}
-                      placeholder="Academia Click Agro <notificaciones@clickagro.com.ar>"
+                      placeholder="Academia Click Agro <notificaciones@academiaclickagro.com.ar>"
                       className="w-full px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 focus:border-agro-500 focus:ring-agro-500/20 bg-zinc-50/50 dark:bg-zinc-800/50 text-xs sm:text-sm text-zinc-900 dark:text-white outline-none focus:ring-4 transition-all"
                     />
                     <p className="text-[11px] text-zinc-400">

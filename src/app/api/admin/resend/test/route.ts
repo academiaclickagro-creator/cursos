@@ -1,32 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { sendTestEmail } from '@/lib/resend';
-import { isMasterAdminEmail } from '@/lib/adminConfig';
+import { requireAdmin } from '@/lib/serverAuth';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
+  const auth = await requireAdmin(req);
+  if (!auth.ok) return auth.response;
+
   try {
     const body = await req.json();
-    const { recipientEmail, apiKey, fromEmail, authUserId } = body;
-
-    // 1. Validar autorización de administrador
-    if (authUserId) {
-      const { data: userProfile } = await supabaseAdmin
-        .from('profiles')
-        .select('role, email')
-        .eq('id', authUserId)
-        .maybeSingle();
-
-      if (process.env.NODE_ENV === 'production' && authUserId !== 'dev-admin-id') {
-        if (!userProfile || (userProfile.role !== 'admin' && !isMasterAdminEmail(userProfile.email))) {
-          return NextResponse.json(
-            { success: false, error: 'Acceso no autorizado. Se requiere rol de administrador.' },
-            { status: 403 }
-          );
-        }
-      }
-    }
+    const { recipientEmail, apiKey, fromEmail } = body;
 
     const targetEmail = recipientEmail || 'admin@clickagro.com.ar';
 

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { requireAdmin } from '@/lib/serverAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,7 +9,10 @@ export const dynamic = 'force-dynamic';
  * Retorna todos los combos con la lista completa de cursos incluidos
  * usando permisos administrativos (bypasseando RLS).
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const auth = await requireAdmin(req, { allowTeacher: true });
+  if (!auth.ok) return auth.response;
+
   try {
     const { data: combos, error } = await supabaseAdmin
       .from('combos')
@@ -31,6 +35,9 @@ export async function GET() {
  * Crea o actualiza un combo de cursos y sus vínculos en combo_courses con permisos de servicio
  */
 export async function POST(req: NextRequest) {
+  const auth = await requireAdmin(req);
+  if (!auth.ok) return auth.response;
+
   try {
     const body = await req.json();
     const {
@@ -200,6 +207,9 @@ export async function POST(req: NextRequest) {
  * Alterna el estado de publicación de un combo
  */
 export async function PATCH(req: NextRequest) {
+  const auth = await requireAdmin(req);
+  if (!auth.ok) return auth.response;
+
   try {
     const { id, is_published } = await req.json();
     if (!id) {
@@ -226,6 +236,9 @@ export async function PATCH(req: NextRequest) {
  * Elimina un combo
  */
 export async function DELETE(req: NextRequest) {
+  const auth = await requireAdmin(req);
+  if (!auth.ok) return auth.response;
+
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');

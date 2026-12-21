@@ -287,6 +287,28 @@ export async function POST(request: Request) {
     const couponId = metadata.coupon_id || externalRefData.coupon_id || null;
     const amountPaid = Number(paymentData.transaction_amount || metadata.amount_paid || 0);
 
+    const currencyId = String(paymentData.currency_id || '').toUpperCase();
+    if (currencyId && currencyId !== 'ARS') {
+      console.error(
+        `[WEBHOOK_MP_SECURITY] Moneda inesperada para pago ${paymentIdStr}: ${currencyId}. No se otorga acceso.`
+      );
+      return NextResponse.json(
+        { received: true, error: 'Moneda de pago no soportada' },
+        { status: 200 }
+      );
+    }
+
+    const expectedAmount = Number(metadata.amount_paid || 0);
+    if (Number.isFinite(expectedAmount) && expectedAmount > 0 && amountPaid + 0.01 < expectedAmount) {
+      console.error(
+        `[WEBHOOK_MP_SECURITY] Monto pagado (${amountPaid}) menor al esperado (${expectedAmount}) para pago ${paymentIdStr}. No se otorga acceso.`
+      );
+      return NextResponse.json(
+        { received: true, error: 'El monto abonado no coincide con el esperado' },
+        { status: 200 }
+      );
+    }
+
     if (!buyerEmail) {
       console.error(
         '[WEBHOOK_MP] No se pudo determinar el email del comprador para el pago:',
@@ -603,7 +625,7 @@ export async function POST(request: Request) {
   } catch (error: any) {
     console.error('[WEBHOOK_MP_CRITICAL_ERROR]', error);
     return NextResponse.json(
-      { error: 'Error interno en el webhook', details: error?.message || String(error) },
+      { error: 'Error interno en el webhook' },
       { status: 500 }
     );
   }

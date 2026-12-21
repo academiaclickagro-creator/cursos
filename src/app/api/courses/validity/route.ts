@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { requireAuth } from '@/lib/serverAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -60,13 +61,20 @@ function calculateVigencia(firstAccessedAt?: string | null, expiresAt?: string |
  * Consulta el estado de vigencia sin registrar nuevo acceso
  */
 export async function GET(req: NextRequest) {
+  const auth = await requireAuth(req);
+  if (!auth.ok) return auth.response;
+
   try {
     const { searchParams } = new URL(req.url);
     const courseId = searchParams.get('course_id');
-    const userId = searchParams.get('user_id');
+    const requestedUserId = searchParams.get('user_id');
+    const userId =
+      requestedUserId && (auth.context.isAdmin || auth.context.isTeacher)
+        ? requestedUserId
+        : auth.context.user.id;
 
-    if (!courseId || !userId) {
-      return NextResponse.json({ error: 'Faltan parámetros course_id o user_id' }, { status: 400 });
+    if (!courseId) {
+      return NextResponse.json({ error: 'Falta parámetro course_id' }, { status: 400 });
     }
 
     // Verificar rol de admin/docente (acceso permanente sin vencimiento)
@@ -112,12 +120,16 @@ export async function GET(req: NextRequest) {
  * activando la vigencia de 4 meses desde ese instante.
  */
 export async function POST(req: NextRequest) {
+  const auth = await requireAuth(req);
+  if (!auth.ok) return auth.response;
+
   try {
     const body = await req.json();
-    const { course_id, user_id } = body;
+    const { course_id } = body;
+    const user_id = auth.context.user.id;
 
-    if (!course_id || !user_id) {
-      return NextResponse.json({ error: 'Faltan parámetros course_id o user_id' }, { status: 400 });
+    if (!course_id) {
+      return NextResponse.json({ error: 'Falta parámetro course_id' }, { status: 400 });
     }
 
     // Si es docente o admin, no se aplica límite de tiempo

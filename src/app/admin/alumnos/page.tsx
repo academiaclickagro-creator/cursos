@@ -21,6 +21,7 @@ import {
   Mail,
   User,
 } from 'lucide-react';
+import { authFetch } from '@/lib/authFetch';
 
 interface StudentCourseItem {
   course_id: string;
@@ -71,7 +72,7 @@ export default function AdminStudentsPage() {
   const loadStudents = async () => {
     setIsLoading(true);
     try {
-      const res = await fetch('/api/admin/students', { cache: 'no-store' });
+      const res = await authFetch('/api/admin/students', { cache: 'no-store' });
       const data = await res.json();
       if (data.success) {
         setStudents(data.students || []);
@@ -120,7 +121,7 @@ export default function AdminStudentsPage() {
     setFeedback(null);
 
     try {
-      const res = await fetch('/api/admin/students', {
+      const res = await authFetch('/api/admin/students', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

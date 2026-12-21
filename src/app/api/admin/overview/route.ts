@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { requireAdmin } from '@/lib/serverAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,6 +11,9 @@ export const dynamic = 'force-dynamic';
  * bloqueos de Row-Level Security (RLS).
  */
 export async function GET(req: NextRequest) {
+  const auth = await requireAdmin(req, { allowTeacher: true });
+  if (!auth.ok) return auth.response;
+
   try {
     // 1. Obtener todas las inscripciones con relaciones
     const { data: enrollments, error: enrollmentsError } = await supabaseAdmin

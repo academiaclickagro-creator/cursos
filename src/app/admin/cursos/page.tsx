@@ -26,6 +26,7 @@ import {
   GraduationCap
 } from 'lucide-react';
 import { supabaseBrowser } from '@/lib/supabaseBrowser';
+import { authFetch } from '@/lib/authFetch';
 import { 
   ImageUploadZone, 
   MultiResourceUploadZone, 
@@ -169,8 +170,8 @@ export default function AdminCoursesPage() {
     setIsLoading(true);
     try {
       const [coursesRes, combosRes] = await Promise.all([
-        fetch('/api/admin/courses'),
-        fetch('/api/admin/combos'),
+        authFetch('/api/admin/courses'),
+        authFetch('/api/admin/combos'),
       ]);
       const coursesJson = await coursesRes.json();
       const combosJson = await combosRes.json();
@@ -232,7 +233,7 @@ export default function AdminCoursesPage() {
     setIsCourseModalOpen(true);
 
     try {
-      const editRes = await fetch(`/api/admin/courses?id=${course.id}`);
+      const editRes = await authFetch(`/api/admin/courses?id=${course.id}`);
       const editJson = await editRes.json();
 
       if (editJson?.lessons && Array.isArray(editJson.lessons) && editJson.lessons.length > 0) {
@@ -277,7 +278,7 @@ export default function AdminCoursesPage() {
     e.preventDefault();
     setIsSaving(true);
     try {
-      const res = await fetch('/api/admin/courses', {
+      const res = await authFetch('/api/admin/courses', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -309,7 +310,7 @@ export default function AdminCoursesPage() {
     }
 
     try {
-      const res = await fetch('/api/admin/combos', {
+      const res = await authFetch('/api/admin/combos', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(comboForm),
@@ -348,7 +349,7 @@ export default function AdminCoursesPage() {
   // Alternar publicación rápida de combo
   const togglePublishCombo = async (id: string, currentStatus: boolean) => {
     try {
-      const res = await fetch('/api/admin/combos', {
+      const res = await authFetch('/api/admin/combos', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, is_published: !currentStatus }),
@@ -371,7 +372,7 @@ export default function AdminCoursesPage() {
   const handleDeleteCombo = async (id: string) => {
     if (!confirm('¿Estás seguro de eliminar este combo?')) return;
     try {
-      const res = await fetch(`/api/admin/combos?id=${id}`, { method: 'DELETE' });
+      const res = await authFetch(`/api/admin/combos?id=${id}`, { method: 'DELETE' });
       if (!res.ok) {
         const data = await res.json();
         throw new Error(data.error);
@@ -385,7 +386,7 @@ export default function AdminCoursesPage() {
   // Alternar publicación rápida vía API
   const togglePublishCourse = async (id: string, currentStatus: boolean) => {
     try {
-      const res = await fetch('/api/admin/courses', {
+      const res = await authFetch('/api/admin/courses', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, is_published: !currentStatus }),
@@ -408,7 +409,7 @@ export default function AdminCoursesPage() {
   const handleDeleteCourse = async (id: string) => {
     if (!confirm('¿Estás seguro de eliminar este curso? Se borrarán sus lecciones y archivos asociados.')) return;
     try {
-      const res = await fetch(`/api/admin/courses?id=${id}`, { method: 'DELETE' });
+      const res = await authFetch(`/api/admin/courses?id=${id}`, { method: 'DELETE' });
       if (!res.ok) {
         const data = await res.json();
         throw new Error(data.error);
