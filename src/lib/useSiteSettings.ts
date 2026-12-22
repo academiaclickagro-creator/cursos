@@ -15,7 +15,7 @@ export interface SiteSettingsMap {
 
 const DEFAULT_SETTINGS: SiteSettingsMap = {
   whatsapp_number: '5491100000000',
-  support_email: 'contacto@clickagro.com.ar',
+  support_email: 'info@clickagro.com',
   teacher_alert_email: 'profesores@clickagro.com.ar',
   resend_from_email: 'Academia Click Agro <notificaciones@academiaclickagro.com.ar>',
   is_maintenance_mode: 'false',

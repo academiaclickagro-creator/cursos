@@ -8,7 +8,7 @@ import { useSiteSettings } from '@/lib/useSiteSettings';
 
 export const Footer: React.FC = () => {
   const { supportEmail, whatsappNumber } = useSiteSettings();
-  const emailToDisplay = supportEmail || 'contacto@clickagro.com.ar';
+  const emailToDisplay = supportEmail || 'info@clickagro.com';
   const cleanPhone = (whatsappNumber || '5491100000000').replace(/\D/g, '');
 
   return (
