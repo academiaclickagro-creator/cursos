@@ -17,6 +17,7 @@ import {
   UserPlus,
   User,
   Phone,
+  IdCard,
   Eye,
   EyeOff
 } from 'lucide-react';
@@ -30,6 +31,7 @@ function LoginContent() {
   const [mode, setMode] = useState<'login' | 'register' | 'reset'>('login');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
+  const [dni, setDni] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -99,6 +101,11 @@ function LoginContent() {
       setErrorMessage('Ingresá tu nombre y apellido.');
       return;
     }
+    const cleanDniDigits = dni.replace(/\D/g, '');
+    if (cleanDniDigits.length < 7 || cleanDniDigits.length > 10) {
+      setErrorMessage('Ingresá un DNI válido (sin puntos ni espacios, entre 7 y 10 dígitos).');
+      return;
+    }
     if (!phone.trim() || phone.trim().replace(/\D/g, '').length < 6) {
       setErrorMessage('Ingresá un número de teléfono o WhatsApp válido.');
       return;
@@ -120,6 +127,7 @@ function LoginContent() {
         body: JSON.stringify({
           first_name: firstName.trim(),
           last_name: lastName.trim(),
+          dni: cleanDniDigits,
           phone: phone.trim(),
           email: email.trim().toLowerCase(),
           password,
@@ -386,19 +394,37 @@ function LoginContent() {
               </div>
             </div>
 
-            <div>
-              <label className="text-zinc-300 font-semibold block mb-1">Teléfono / WhatsApp *</label>
-              <div className="relative">
-                <Phone className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="tel"
-                  required
-                  autoComplete="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+54 9 11 1234-5678"
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-zinc-700 bg-zinc-950 text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-agro-500 text-sm"
-                />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-zinc-300 font-semibold block mb-1">DNI *</label>
+                <div className="relative">
+                  <IdCard className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    required
+                    value={dni}
+                    onChange={(e) => setDni(e.target.value.replace(/[^\d.]/g, ''))}
+                    placeholder="35123456"
+                    maxLength={12}
+                    className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-zinc-700 bg-zinc-950 text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-agro-500 text-sm"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="text-zinc-300 font-semibold block mb-1">Teléfono / WhatsApp *</label>
+                <div className="relative">
+                  <Phone className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="tel"
+                    required
+                    autoComplete="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="+54 9 11 1234-5678"
+                    className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-zinc-700 bg-zinc-950 text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-agro-500 text-sm"
+                  />
+                </div>
               </div>
             </div>
 

@@ -108,6 +108,7 @@ export async function GET(req: NextRequest) {
       const nameParts = fullName.trim().split(/\s+/);
       const firstName = meta.first_name || nameParts[0] || '';
       const lastName = meta.last_name || nameParts.slice(1).join(' ') || '';
+      const dni = meta.dni || '';
       const phone = meta.phone || '';
       const email = prof.email || authUser?.email || '';
 
@@ -180,6 +181,7 @@ export async function GET(req: NextRequest) {
         first_name: firstName,
         last_name: lastName,
         full_name: fullName,
+        dni,
         phone,
         role: prof.role,
         created_at: prof.created_at,
@@ -211,7 +213,7 @@ export async function PATCH(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const { id, first_name, last_name, phone, email, password } = body;
+    const { id, first_name, last_name, dni, phone, email, password } = body;
 
     if (!id || typeof id !== 'string') {
       return NextResponse.json({ error: 'Falta el ID del alumno.' }, { status: 400 });
@@ -219,6 +221,8 @@ export async function PATCH(req: NextRequest) {
 
     const cleanFirstName = (first_name || '').trim();
     const cleanLastName = (last_name || '').trim();
+    const hasDniField = dni !== undefined;
+    const cleanDni = hasDniField ? String(dni || '').replace(/\D/g, '') : '';
     const cleanPhone = (phone || '').trim();
     const cleanEmail = (email || '').trim().toLowerCase();
     const newPassword = typeof password === 'string' ? password : '';
@@ -238,6 +242,13 @@ export async function PATCH(req: NextRequest) {
     if (newPassword.length > 0 && newPassword.length < 6) {
       return NextResponse.json(
         { error: 'La nueva contraseña debe tener al menos 6 caracteres.' },
+        { status: 400 }
+      );
+    }
+
+    if (hasDniField && cleanDni.length > 0 && (cleanDni.length < 7 || cleanDni.length > 10)) {
+      return NextResponse.json(
+        { error: 'El DNI debe contener entre 7 y 10 dígitos.' },
         { status: 400 }
       );
     }
@@ -275,6 +286,7 @@ export async function PATCH(req: NextRequest) {
         first_name: cleanFirstName,
         last_name: cleanLastName,
         full_name: fullName,
+        dni: hasDniField ? (cleanDni || null) : (currentMeta.dni || null),
         phone: cleanPhone || null,
         role: currentMeta.role || 'student',
       },

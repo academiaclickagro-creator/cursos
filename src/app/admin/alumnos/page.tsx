@@ -20,6 +20,7 @@ import {
   Phone,
   Mail,
   User,
+  IdCard,
 } from 'lucide-react';
 import { authFetch } from '@/lib/authFetch';
 
@@ -44,6 +45,7 @@ interface StudentItem {
   first_name: string;
   last_name: string;
   full_name: string;
+  dni: string;
   phone: string;
   role: string;
   created_at: string;
@@ -61,6 +63,7 @@ export default function AdminStudentsPage() {
   const [editForm, setEditForm] = useState({
     first_name: '',
     last_name: '',
+    dni: '',
     phone: '',
     email: '',
     password: '',
@@ -93,10 +96,11 @@ export default function AdminStudentsPage() {
     if (!q) return students;
     return students.filter((st) => {
       const nameMatch = (st.full_name || '').toLowerCase().includes(q);
+      const dniMatch = (st.dni || '').toLowerCase().includes(q);
       const emailMatch = (st.email || '').toLowerCase().includes(q);
       const phoneMatch = (st.phone || '').toLowerCase().includes(q);
       const courseMatch = st.courses.some((c) => (c.title || '').toLowerCase().includes(q));
-      return nameMatch || emailMatch || phoneMatch || courseMatch;
+      return nameMatch || dniMatch || emailMatch || phoneMatch || courseMatch;
     });
   }, [students, searchQuery]);
 
@@ -105,6 +109,7 @@ export default function AdminStudentsPage() {
     setEditForm({
       first_name: student.first_name || '',
       last_name: student.last_name || '',
+      dni: student.dni || '',
       phone: student.phone || '',
       email: student.email || '',
       password: '',
@@ -214,7 +219,7 @@ export default function AdminStudentsPage() {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar por nombre, email, teléfono o curso..."
+            placeholder="Buscar por nombre, DNI, email, teléfono o curso..."
             className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-agro-500"
           />
         </div>
@@ -253,6 +258,10 @@ export default function AdminStudentsPage() {
                     <td className="px-4 py-4">
                       <p className="font-bold text-zinc-900 dark:text-white text-sm">
                         {st.full_name}
+                      </p>
+                      <p className="flex items-center gap-1.5 font-mono text-[11px] text-zinc-600 dark:text-zinc-300 mt-1">
+                        <IdCard className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                        <span>DNI: {st.dni || 'Sin registrar'}</span>
                       </p>
                       <p className="text-[11px] text-zinc-400 mt-0.5">
                         Alta: {st.created_at_formatted || '—'}
@@ -397,6 +406,24 @@ export default function AdminStudentsPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+                    DNI
+                  </label>
+                  <div className="relative">
+                    <IdCard className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={editForm.dni}
+                      onChange={(e) => setEditForm({ ...editForm, dni: e.target.value.replace(/[^\d.]/g, '') })}
+                      placeholder="35123456"
+                      maxLength={12}
+                      className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-agro-500"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
                     Teléfono / WhatsApp
                   </label>
                   <div className="relative">
@@ -410,21 +437,21 @@ export default function AdminStudentsPage() {
                     />
                   </div>
                 </div>
+              </div>
 
-                <div>
-                  <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
-                    Correo Electrónico *
-                  </label>
-                  <div className="relative">
-                    <Mail className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="email"
-                      required
-                      value={editForm.email}
-                      onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
-                      className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-agro-500"
-                    />
-                  </div>
+              <div>
+                <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+                  Correo Electrónico *
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="email"
+                    required
+                    value={editForm.email}
+                    onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                    className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-agro-500"
+                  />
                 </div>
               </div>
 

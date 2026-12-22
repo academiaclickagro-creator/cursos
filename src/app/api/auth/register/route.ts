@@ -6,10 +6,11 @@ export const dynamic = 'force-dynamic';
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { first_name, last_name, phone, email, password } = body;
+    const { first_name, last_name, dni, phone, email, password } = body;
 
     const cleanFirstName = (first_name || '').trim();
     const cleanLastName = (last_name || '').trim();
+    const cleanDni = String(dni || '').replace(/\D/g, '');
     const cleanPhone = (phone || '').trim();
     const cleanEmail = (email || '').trim().toLowerCase();
     const rawPassword = typeof password === 'string' ? password : '';
@@ -20,6 +21,13 @@ export async function POST(req: NextRequest) {
 
     if (!cleanLastName) {
       return NextResponse.json({ error: 'El apellido es obligatorio.' }, { status: 400 });
+    }
+
+    if (cleanDni.length < 7 || cleanDni.length > 10) {
+      return NextResponse.json(
+        { error: 'Ingresá un DNI válido (entre 7 y 10 dígitos).' },
+        { status: 400 }
+      );
     }
 
     if (!cleanPhone || cleanPhone.replace(/\D/g, '').length < 6) {
@@ -70,6 +78,7 @@ export async function POST(req: NextRequest) {
         first_name: cleanFirstName,
         last_name: cleanLastName,
         full_name: fullName,
+        dni: cleanDni,
         phone: cleanPhone,
         role: 'student',
       },
