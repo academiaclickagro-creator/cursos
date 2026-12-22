@@ -2453,12 +2453,16 @@
       if (client && client.auth) {
         // 1. Escuchar cambios de autenticación en tiempo real
         try {
-          client.auth.onAuthStateChange(async (event, session) => {
+          client.auth.onAuthStateChange((event, session) => {
             if (session && session.user && session.user.email) {
-              const email = session.user.email.trim().toLowerCase();
+              const user = session.user;
+              const email = user.email.trim().toLowerCase();
               if (currentUser && currentUser.email === email) return;
-              const isDbAdmin = await checkProfileAdminRole(client, session.user);
-              validateAndGrantAccess(session.user.email, { isDbAdmin, skipSignOutOnDeny: true });
+              // Diferir consulta a profiles para evitar deadlock del lock de Supabase Auth v2
+              setTimeout(async () => {
+                const isDbAdmin = await checkProfileAdminRole(client, user);
+                validateAndGrantAccess(user.email, { isDbAdmin, skipSignOutOnDeny: true });
+              }, 0);
             } else if (event === 'SIGNED_OUT') {
               currentUser = null;
               sessionStorage.removeItem('clickagro_admin_session_email');
