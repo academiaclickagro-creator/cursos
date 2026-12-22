@@ -1645,6 +1645,8 @@
             <li>abancar2.0@gmail.com</li>
             <li>academiaclickagro@gmail.com</li>
             <li>mariaelinapiriz@gmail.com</li>
+            <li>info@clickagro.com</li>
+            <li>matiasvidal11972@gmail.com</li>
           </ul>
 
           <div style="margin-top: 12px; border-top: 1px dashed #cbd5e1; padding-top: 12px; text-align: left;">
@@ -1653,6 +1655,8 @@
               <option value="abancar2.0@gmail.com">abancar2.0@gmail.com</option>
               <option value="academiaclickagro@gmail.com">academiaclickagro@gmail.com</option>
               <option value="mariaelinapiriz@gmail.com">mariaelinapiriz@gmail.com</option>
+              <option value="info@clickagro.com">info@clickagro.com</option>
+              <option value="matiasvidal11972@gmail.com">matiasvidal11972@gmail.com</option>
             </select>
             <button class="btn-quick-auth" onclick="handleDirectAuthorizedLogin()">
               Ingresar al Panel
@@ -2420,35 +2424,62 @@
     const ALLOWED_ADMIN_ACCOUNTS = [
       'abancar2.0@gmail.com',
       'academiaclickagro@gmail.com',
-      'mariaelinapiriz@gmail.com'
+      'mariaelinapiriz@gmail.com',
+      'info@clickagro.com',
+      'matiasvidal11972@gmail.com'
     ];
+
+    async function checkProfileAdminRole(client, user) {
+      if (!client || !user) return false;
+      try {
+        const metaRole = (user.user_metadata?.role || '').toLowerCase();
+        if (metaRole === 'admin') return true;
+        const { data: profileData } = await client
+          .from('profiles')
+          .select('role')
+          .eq('id', user.id)
+          .maybeSingle();
+        const dbRole = (profileData?.role || '').toLowerCase();
+        return dbRole === 'admin' || dbRole === 'teacher';
+      } catch (e) {
+        console.warn('Error verificando rol en profiles:', e);
+        return false;
+      }
+    }
 
     async function initAuthObserver() {
       const client = typeof initSupabase === 'function' ? initSupabase() : null;
 
       if (client && client.auth) {
+        // 1. Escuchar cambios de autenticación en tiempo real
         try {
-          // 1. Obtener la sesión tras el retorno del flujo de Google OAuth
-          const { data: { session }, error } = await client.auth.getSession();
-          if (session && session.user && session.user.email) {
-            validateAndGrantAccess(session.user.email);
-            return;
-          }
-        } catch (e) {
-          console.warn('Error al verificar sesión activa de Supabase:', e);
-        }
-
-        // 2. Escuchar cambios de autenticación en tiempo real
-        try {
-          client.auth.onAuthStateChange((event, session) => {
+          client.auth.onAuthStateChange(async (event, session) => {
             if (session && session.user && session.user.email) {
-              validateAndGrantAccess(session.user.email);
+              const email = session.user.email.trim().toLowerCase();
+              if (currentUser && currentUser.email === email) return;
+              const isDbAdmin = await checkProfileAdminRole(client, session.user);
+              validateAndGrantAccess(session.user.email, { isDbAdmin, skipSignOutOnDeny: true });
             } else if (event === 'SIGNED_OUT') {
+              currentUser = null;
+              sessionStorage.removeItem('clickagro_admin_session_email');
+              localStorage.removeItem('clickagro_admin_session_email');
               showScreen('screen-login');
             }
           });
         } catch (e) {
           console.warn('Supabase Auth listener error:', e);
+        }
+
+        try {
+          // 2. Reutilizar automáticamente la sesión activa de la app principal (Supabase Auth)
+          const { data: { session } } = await client.auth.getSession();
+          if (session && session.user && session.user.email) {
+            const isDbAdmin = await checkProfileAdminRole(client, session.user);
+            validateAndGrantAccess(session.user.email, { isDbAdmin, skipSignOutOnDeny: true });
+            return;
+          }
+        } catch (e) {
+          console.warn('Error al verificar sesión activa de Supabase:', e);
         }
       }
 
@@ -2461,22 +2492,24 @@
       }
     }
 
-    // Validación estricta de cuentas permitidas
-    function validateAndGrantAccess(email) {
+    // Validación estricta de cuentas permitidas (lista maestra o rol admin en public.profiles)
+    function validateAndGrantAccess(email, options = {}) {
       const normalizedEmail = (email || '').trim().toLowerCase();
 
-      // Chequeo estricto contra la lista de cuentas autorizadas
-      const isAuthorized = ALLOWED_ADMIN_ACCOUNTS.some(e => e.toLowerCase() === normalizedEmail);
+      // Chequeo contra la lista de cuentas autorizadas o rol verificado en Supabase
+      const isAuthorized = Boolean(options.isDbAdmin) || ALLOWED_ADMIN_ACCOUNTS.some(e => e.toLowerCase() === normalizedEmail);
 
       if (!isAuthorized) {
         // RECHAZO INMEDIATO DE ACCESO
         console.warn('ACCESO DENEGADO para:', email);
-        const client = typeof initSupabase === 'function' ? initSupabase() : null;
-        if (client && client.auth) {
-          client.auth.signOut().catch(() => {});
-        }
-        if (window.firebase && firebase.apps && firebase.apps.length > 0 && typeof firebase.auth === 'function' && firebase.auth().currentUser) {
-          firebase.auth().signOut().catch(() => {});
+        if (!options.skipSignOutOnDeny) {
+          const client = typeof initSupabase === 'function' ? initSupabase() : null;
+          if (client && client.auth) {
+            client.auth.signOut().catch(() => {});
+          }
+          if (window.firebase && firebase.apps && firebase.apps.length > 0 && typeof firebase.auth === 'function' && firebase.auth().currentUser) {
+            firebase.auth().signOut().catch(() => {});
+          }
         }
         sessionStorage.removeItem('clickagro_admin_session_email');
         localStorage.removeItem('clickagro_admin_session_email');

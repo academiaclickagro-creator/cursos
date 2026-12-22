@@ -36,7 +36,9 @@ const DEFAULT_PRODUCT_PRICES = {
 const AUTHORIZED_ADMIN_EMAILS = [
   'abancar2.0@gmail.com',
   'academiaclickagro@gmail.com',
-  'mariaelinapiriz@gmail.com'
+  'mariaelinapiriz@gmail.com',
+  'info@clickagro.com',
+  'matiasvidal11972@gmail.com'
 ];
 
 // Credenciales Oficiales de Supabase Click Agro
