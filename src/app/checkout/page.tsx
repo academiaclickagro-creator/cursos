@@ -18,9 +18,12 @@ import {
   Sparkles,
   Lock,
   Eye,
-  EyeOff
+  EyeOff,
+  Calendar,
+  Truck
 } from 'lucide-react';
 import { supabaseBrowser } from '@/lib/supabaseBrowser';
+import { AGENDA_PRODUCT_OPTIONS } from '@/lib/comboProducts';
 
 function CheckoutContent() {
   const searchParams = useSearchParams();
@@ -41,6 +44,11 @@ function CheckoutContent() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [hasExistingPassword, setHasExistingPassword] = useState(false);
+  const [shippingDni, setShippingDni] = useState('');
+  const [shippingAddress, setShippingAddress] = useState('');
+  const [shippingCity, setShippingCity] = useState('');
+  const [shippingProvince, setShippingProvince] = useState('');
+  const [shippingCp, setShippingCp] = useState('');
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<any>(null);
   const [couponError, setCouponError] = useState<string | null>(null);
@@ -125,7 +133,7 @@ function CheckoutContent() {
         } else if (comboId) {
           const { data: combo } = await supabaseBrowser
             .from('combos')
-            .select('*, combo_courses(courses(title))')
+            .select('*, combo_courses(course_id, courses(id, title))')
             .eq('id', comboId)
             .maybeSingle();
 
@@ -138,12 +146,43 @@ function CheckoutContent() {
           setIsCombo(true);
 
           if (combo?.is_flexible) {
-            const { data: pubCourses } = await supabaseBrowser
-              .from('courses')
-              .select('id, title, slug, description, cover_image, price')
-              .eq('is_published', true)
-              .order('created_at', { ascending: false });
-            setAvailableCourses(pubCourses || []);
+            const allowedCourseIds = (combo.combo_courses || [])
+              .map((cc: any) => cc.course_id || cc.courses?.id)
+              .filter(Boolean);
+            const allowedAgendas = Array.isArray(combo.selectable_agendas)
+              ? combo.selectable_agendas
+              : [];
+
+            if (allowedCourseIds.length > 0 || allowedAgendas.length > 0) {
+              let filteredCourses: any[] = [];
+              if (allowedCourseIds.length > 0) {
+                const { data: pubCourses } = await supabaseBrowser
+                  .from('courses')
+                  .select('id, title, slug, description, cover_image, price')
+                  .in('id', allowedCourseIds)
+                  .eq('is_published', true)
+                  .order('created_at', { ascending: false });
+                filteredCourses = (pubCourses || []).map((c: any) => ({ ...c, productKind: 'course' }));
+              }
+
+              const agendaItems = AGENDA_PRODUCT_OPTIONS.filter((ag) =>
+                allowedAgendas.includes(ag.id)
+              ).map((ag) => ({
+                id: ag.id,
+                title: ag.title,
+                description: ag.description,
+                productKind: ag.id,
+              }));
+
+              setAvailableCourses([...filteredCourses, ...agendaItems]);
+            } else {
+              const { data: pubCourses } = await supabaseBrowser
+                .from('courses')
+                .select('id, title, slug, description, cover_image, price')
+                .eq('is_published', true)
+                .order('created_at', { ascending: false });
+              setAvailableCourses((pubCourses || []).map((c: any) => ({ ...c, productKind: 'course' })));
+            }
           }
         }
       } catch (err) {
@@ -259,8 +298,27 @@ function CheckoutContent() {
     if (isCombo && item?.is_flexible) {
       const requiredCount = Number(item.max_selectable_courses) || 2;
       if (selectedCourseIds.length !== requiredCount) {
-        setErrorMsg(`Debes elegir exactamente ${requiredCount} cursos de la lista para continuar.`);
+        setErrorMsg(
+          `Debes elegir exactamente ${requiredCount} ${
+            requiredCount === 1 ? 'producto' : 'productos'
+          } de la lista para continuar.`
+        );
         return false;
+      }
+
+      if (selectedCourseIds.includes('agenda_fisica')) {
+        if (
+          !shippingDni.trim() ||
+          !shippingAddress.trim() ||
+          !shippingCity.trim() ||
+          !shippingProvince.trim() ||
+          !shippingCp.trim()
+        ) {
+          setErrorMsg(
+            'Completá todos los datos de envío (DNI, dirección, ciudad, provincia y código postal) para recibir tu Agenda Física.'
+          );
+          return false;
+        }
       }
     }
 
@@ -269,11 +327,21 @@ function CheckoutContent() {
 
   const buildCheckoutPayload = () => {
     const fullName = `${firstName.trim()} ${lastName.trim()}`;
+    const includesPhysicalAgenda = isCombo && item?.is_flexible && selectedCourseIds.includes('agenda_fisica');
     return {
       user_id: currentUserId,
       course_id: isCombo ? null : item?.id,
       combo_id: isCombo ? item?.id : null,
       selected_course_ids: isCombo && item?.is_flexible ? selectedCourseIds : undefined,
+      shipping_data: includesPhysicalAgenda
+        ? {
+            dni: shippingDni.trim(),
+            direccion: shippingAddress.trim(),
+            ciudad: shippingCity.trim(),
+            provincia: shippingProvince.trim(),
+            cp: shippingCp.trim(),
+          }
+        : undefined,
       coupon_code: appliedCoupon ? appliedCoupon.code : null,
       first_name: firstName.trim(),
       last_name: lastName.trim(),
@@ -564,7 +632,7 @@ function CheckoutContent() {
               </div>
             </div>
 
-            {/* Selección libre de cursos para Combos Flexibles */}
+            {/* Selección de productos para Combos Flexibles / Promocionales */}
             {isCombo && item?.is_flexible && (
               <div className="p-6 sm:p-7 rounded-3xl bg-white dark:bg-zinc-900 border-2 border-agro-400/70 dark:border-agro-700/70 shadow-sm space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -573,7 +641,10 @@ function CheckoutContent() {
                       <Layers className="w-3.5 h-3.5" />
                     </span>
                     <h2 className="text-base font-bold text-zinc-900 dark:text-white">
-                      Elegí tus {Number(item.max_selectable_courses) || 2} cursos incluidos *
+                      Elegí {(Number(item.max_selectable_courses) || 2) === 1
+                        ? '1 producto incluido'
+                        : `tus ${Number(item.max_selectable_courses) || 2} productos incluidos`}{' '}
+                      *
                     </h2>
                   </div>
                   <span
@@ -583,19 +654,29 @@ function CheckoutContent() {
                         : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
                     }`}
                   >
-                    {selectedCourseIds.length} / {Number(item.max_selectable_courses) || 2} seleccionados
+                    {selectedCourseIds.length} / {Number(item.max_selectable_courses) || 2}{' '}
+                    {(Number(item.max_selectable_courses) || 2) === 1 ? 'seleccionado' : 'seleccionados'}
                   </span>
                 </div>
 
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Seleccioná libremente los <strong>{Number(item.max_selectable_courses) || 2} cursos</strong> que querés cursar con este combo.
+                  {(Number(item.max_selectable_courses) || 2) === 1 ? (
+                    <>
+                      Seleccioná el <strong>producto</strong> que querés llevar al precio promocionado.
+                    </>
+                  ) : (
+                    <>
+                      Seleccioná los <strong>{Number(item.max_selectable_courses) || 2} productos</strong> que querés incluir con este combo.
+                    </>
+                  )}
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-80 overflow-y-auto pr-1">
                   {availableCourses.map((c) => {
                     const isSelected = selectedCourseIds.includes(c.id);
                     const maxAllowed = Number(item.max_selectable_courses) || 2;
-                    const isDisabled = !isSelected && selectedCourseIds.length >= maxAllowed;
+                    const isDisabled = maxAllowed > 1 && !isSelected && selectedCourseIds.length >= maxAllowed;
+                    const isAgenda = c.productKind === 'agenda_digital' || c.productKind === 'agenda_fisica';
 
                     return (
                       <button
@@ -603,9 +684,12 @@ function CheckoutContent() {
                         type="button"
                         disabled={isDisabled}
                         onClick={() => {
-                          setSelectedCourseIds((prev) =>
-                            isSelected ? prev.filter((id) => id !== c.id) : [...prev, c.id]
-                          );
+                          setSelectedCourseIds((prev) => {
+                            if (maxAllowed === 1) {
+                              return isSelected ? [] : [c.id];
+                            }
+                            return isSelected ? prev.filter((id) => id !== c.id) : [...prev, c.id];
+                          });
                           setErrorMsg(null);
                         }}
                         className={`text-left p-3.5 rounded-2xl border-2 transition-all flex items-start gap-3 ${
@@ -626,6 +710,12 @@ function CheckoutContent() {
                           {isSelected && <Check className="w-3.5 h-3.5" />}
                         </div>
                         <div className="min-w-0">
+                          {isAgenda && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 mb-1">
+                              <Calendar className="w-3 h-3" />
+                              Agenda AGRO 2027
+                            </span>
+                          )}
                           <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100 leading-snug">
                             {c.title}
                           </p>
@@ -639,6 +729,80 @@ function CheckoutContent() {
                     );
                   })}
                 </div>
+
+                {/* Datos de envío cuando se selecciona Agenda Física */}
+                {selectedCourseIds.includes('agenda_fisica') && (
+                  <div className="mt-3 p-4 rounded-2xl border border-amber-300/80 dark:border-amber-800/60 bg-amber-50/60 dark:bg-amber-950/20 space-y-3">
+                    <div className="flex items-center gap-2 text-amber-900 dark:text-amber-200">
+                      <Truck className="w-4 h-4 shrink-0" />
+                      <h3 className="text-xs font-bold uppercase tracking-wide">
+                        Datos de envío para tu Agenda AGRO 2027 Física Impresa
+                      </h3>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      <div>
+                        <label className="font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
+                          DNI *
+                        </label>
+                        <input
+                          type="text"
+                          value={shippingDni}
+                          onChange={(e) => setShippingDni(e.target.value)}
+                          placeholder="Ej: 32456789"
+                          className="w-full px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100"
+                        />
+                      </div>
+                      <div>
+                        <label className="font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
+                          Código Postal *
+                        </label>
+                        <input
+                          type="text"
+                          value={shippingCp}
+                          onChange={(e) => setShippingCp(e.target.value)}
+                          placeholder="Ej: 2000"
+                          className="w-full px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
+                          Dirección de entrega (Calle, número, piso/depto) *
+                        </label>
+                        <input
+                          type="text"
+                          value={shippingAddress}
+                          onChange={(e) => setShippingAddress(e.target.value)}
+                          placeholder="Ej: San Martín 1240, Piso 2"
+                          className="w-full px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100"
+                        />
+                      </div>
+                      <div>
+                        <label className="font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
+                          Ciudad / Localidad *
+                        </label>
+                        <input
+                          type="text"
+                          value={shippingCity}
+                          onChange={(e) => setShippingCity(e.target.value)}
+                          placeholder="Ej: Rosario"
+                          className="w-full px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100"
+                        />
+                      </div>
+                      <div>
+                        <label className="font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
+                          Provincia *
+                        </label>
+                        <input
+                          type="text"
+                          value={shippingProvince}
+                          onChange={(e) => setShippingProvince(e.target.value)}
+                          placeholder="Ej: Santa Fe"
+                          className="w-full px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 

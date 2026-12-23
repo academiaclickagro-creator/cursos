@@ -11,6 +11,7 @@ import {
   loadMercadoPagoSettings,
   MercadoPagoConfigError,
 } from '@/lib/mercadopago';
+import { normalizeSelectableAgendas, splitSelectedProductIds } from '@/lib/comboProducts';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,6 +19,13 @@ interface PreferenceRequestBody {
   course_id?: string | null;
   combo_id?: string | null;
   selected_course_ids?: string[];
+  shipping_data?: {
+    dni?: string;
+    direccion?: string;
+    ciudad?: string;
+    provincia?: string;
+    cp?: string;
+  } | null;
   coupon_code?: string | null;
   user_id?: string | null;
   user_email: string;
@@ -35,6 +43,7 @@ export async function POST(request: Request) {
       course_id,
       combo_id,
       selected_course_ids,
+      shipping_data,
       coupon_code,
       user_id,
       user_email,
@@ -194,11 +203,21 @@ export async function POST(request: Request) {
       originalPrice = Number(course.price);
       itemId = course.id;
     } else if (combo_id) {
-      const { data: combo, error: comboError } = await supabaseAdmin
+      let { data: combo, error: comboError } = await supabaseAdmin
         .from('combos')
-        .select('id, title, slug, description, price, is_published, is_flexible, max_selectable_courses, combo_courses(courses(slug))')
+        .select('id, title, slug, description, price, is_published, is_flexible, max_selectable_courses, selectable_agendas, combo_courses(course_id, courses(slug))')
         .eq('id', combo_id)
         .single();
+
+      if (comboError && comboError.message?.includes('selectable_agendas')) {
+        const fallback = await supabaseAdmin
+          .from('combos')
+          .select('id, title, slug, description, price, is_published, is_flexible, max_selectable_courses, combo_courses(course_id, courses(slug))')
+          .eq('id', combo_id)
+          .single();
+        combo = fallback.data ? { ...fallback.data, selectable_agendas: [] } : null;
+        comboError = fallback.error;
+      }
 
       if (comboError || !combo) {
         return NextResponse.json(
@@ -222,32 +241,63 @@ export async function POST(request: Request) {
 
       if ((combo as any).is_flexible) {
         const requiredCount = Number((combo as any).max_selectable_courses) || 2;
-        const incomingIds = Array.isArray(selected_course_ids)
-          ? Array.from(new Set(selected_course_ids.map((id) => String(id).trim()).filter(Boolean)))
-          : [];
+        const { courseIds, agendaIds, allIds } = splitSelectedProductIds(selected_course_ids);
 
-        if (incomingIds.length !== requiredCount) {
+        if (allIds.length !== requiredCount) {
           return NextResponse.json(
-            { error: `Debes seleccionar exactamente ${requiredCount} cursos para este combo.` },
+            {
+              error: `Debes seleccionar exactamente ${requiredCount} ${
+                requiredCount === 1 ? 'producto' : 'productos'
+              } para este combo.`,
+            },
             { status: 400 }
           );
         }
 
-        const { data: validCourses, error: validErr } = await supabaseAdmin
-          .from('courses')
-          .select('id, slug')
-          .in('id', incomingIds)
-          .eq('is_published', true);
+        const allowedCourseIds = ((combo as any).combo_courses || [])
+          .map((cc: any) => cc.course_id)
+          .filter(Boolean);
+        const allowedAgendas = normalizeSelectableAgendas((combo as any).selectable_agendas);
+        const hasRestrictedPool = allowedCourseIds.length > 0 || allowedAgendas.length > 0;
 
-        if (validErr || !validCourses || validCourses.length !== requiredCount) {
+        if (hasRestrictedPool) {
+          const invalidCourse = courseIds.some((id) => !allowedCourseIds.includes(id));
+          const invalidAgenda = agendaIds.some((id) => !allowedAgendas.includes(id));
+          if (invalidCourse || invalidAgenda) {
+            return NextResponse.json(
+              { error: 'Alguno de los productos seleccionados no pertenece a este combo.' },
+              { status: 400 }
+            );
+          }
+        } else if (agendaIds.length > 0) {
           return NextResponse.json(
-            { error: 'Alguno de los cursos seleccionados no está disponible.' },
+            { error: 'Este combo no incluye agendas como opción seleccionable.' },
             { status: 400 }
           );
         }
 
-        validatedSelectedCourseIds = validCourses.map((vc) => vc.id);
-        targetSlug = validCourses[0]?.slug || targetSlug;
+        let validCourseIds: string[] = [];
+        if (courseIds.length > 0) {
+          const { data: validCourses, error: validErr } = await supabaseAdmin
+            .from('courses')
+            .select('id, slug')
+            .in('id', courseIds)
+            .eq('is_published', true);
+
+          if (validErr || !validCourses || validCourses.length !== courseIds.length) {
+            return NextResponse.json(
+              { error: 'Alguno de los cursos seleccionados no está disponible.' },
+              { status: 400 }
+            );
+          }
+          validCourseIds = validCourses.map((vc) => vc.id);
+          targetSlug = validCourses[0]?.slug || '';
+        } else {
+          // Solo eligió agenda(s), no redirigir a un curso específico
+          targetSlug = '';
+        }
+
+        validatedSelectedCourseIds = [...validCourseIds, ...agendaIds];
       }
 
       itemTitle = `Combo: ${combo.title}`;
@@ -361,6 +411,9 @@ export async function POST(request: Request) {
       course_id: course_id || null,
       combo_id: combo_id || null,
       selected_course_ids: validatedSelectedCourseIds.length > 0 ? validatedSelectedCourseIds : null,
+      shipping_data: validatedSelectedCourseIds.includes('agenda_fisica') && shipping_data
+        ? shipping_data
+        : null,
       coupon_id: appliedCouponId,
       buyer_name: buyerName,
       buyer_email: buyerEmail,

@@ -10,7 +10,9 @@ import {
   resolveAppBaseUrl,
   verifyMercadoPagoWebhookSignature,
 } from '@/lib/mercadopago';
-import { sendDigitalAgendaGiftEmail, sendWelcomeStudentEmail } from '@/lib/resend';
+import { sendWelcomeStudentEmail } from '@/lib/resend';
+import { splitSelectedProductIds, type AgendaProductId } from '@/lib/comboProducts';
+import { fulfillComboAgendas } from '@/lib/agendaFulfillment';
 
 export const dynamic = 'force-dynamic';
 
@@ -481,11 +483,11 @@ export async function POST(request: Request) {
 
       // b) Si el combo es flexible, usar selected_course_ids de metadata; sino los cursos fijos de combo_courses
       const rawSelectedIds = metadata.selected_course_ids || externalRefData.selected_course_ids;
-      let targetCourseIds: string[] = Array.isArray(rawSelectedIds)
-        ? rawSelectedIds.map((id: any) => String(id).trim()).filter(Boolean)
-        : [];
+      const { courseIds: selectedCourseIds, agendaIds: selectedAgendaIds } =
+        splitSelectedProductIds(rawSelectedIds);
+      let targetCourseIds: string[] = selectedCourseIds;
 
-      if (targetCourseIds.length === 0) {
+      if (targetCourseIds.length === 0 && selectedAgendaIds.length === 0) {
         const { data: comboCourses, error: ccErr } = await supabaseAdmin
           .from('combo_courses')
           .select('course_id')
@@ -600,16 +602,22 @@ export async function POST(request: Request) {
         temporaryPassword: generatedPasswordForNewUser,
       });
 
-      if (comboId && includesAgendaDigital) {
-        const agendaPdfUrl =
-          process.env.AGENDA_DIGITAL_PDF_URL ||
-          `${appBaseUrl}/agenda/Agenda%20agro%202027.pdf`;
+      const rawSelectedIdsForAgendas =
+        metadata.selected_course_ids || externalRefData.selected_course_ids;
+      const { agendaIds: selectedAgendaIds } = splitSelectedProductIds(rawSelectedIdsForAgendas);
 
-        await sendDigitalAgendaGiftEmail({
-          email: buyerEmail,
-          fullName: buyerName,
+      if (comboId && (includesAgendaDigital || selectedAgendaIds.length > 0)) {
+        await fulfillComboAgendas({
+          agendaIds: selectedAgendaIds as AgendaProductId[],
+          includesGiftDigitalAgenda: includesAgendaDigital,
+          buyerName,
+          buyerEmail,
+          buyerPhone,
+          amountPaid,
+          paymentId: paymentIdStr,
           comboTitle: productTitle,
-          pdfUrl: agendaPdfUrl,
+          appBaseUrl,
+          shippingData: metadata.shipping_data || null,
         });
       }
     } catch (mailErr) {

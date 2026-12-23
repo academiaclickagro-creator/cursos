@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { supabaseBrowser } from '@/lib/supabaseBrowser';
 import { authFetch } from '@/lib/authFetch';
+import { AGENDA_PRODUCT_OPTIONS, getAgendaProductOption } from '@/lib/comboProducts';
 import { 
   ImageUploadZone, 
   MultiResourceUploadZone, 
@@ -163,6 +164,7 @@ export default function AdminCoursesPage() {
     includes_agenda_digital: false,
     is_flexible: false,
     max_selectable_courses: 2,
+    selectable_agendas: [] as string[],
     selectedCourseIds: [] as string[],
   });
 
@@ -309,6 +311,14 @@ export default function AdminCoursesPage() {
       return;
     }
 
+    const totalPool = comboForm.selectedCourseIds.length + comboForm.selectable_agendas.length;
+    if (comboForm.is_flexible && totalPool > 0 && totalPool < comboForm.max_selectable_courses) {
+      alert(
+        `Seleccionaste ${totalPool} producto(s) habilitado(s), pero el alumno debe elegir ${comboForm.max_selectable_courses}. Marcá más productos o reducí la cantidad a elegir.`
+      );
+      return;
+    }
+
     try {
       const res = await authFetch('/api/admin/combos', {
         method: 'POST',
@@ -341,6 +351,7 @@ export default function AdminCoursesPage() {
       includes_agenda_digital: Boolean(combo.includes_agenda_digital),
       is_flexible: Boolean(combo.is_flexible),
       max_selectable_courses: Number(combo.max_selectable_courses) || 2,
+      selectable_agendas: Array.isArray(combo.selectable_agendas) ? combo.selectable_agendas : [],
       selectedCourseIds: (combo.combo_courses || []).map((cc: any) => cc.course_id).filter(Boolean),
     });
     setIsComboModalOpen(true);
@@ -456,6 +467,7 @@ export default function AdminCoursesPage() {
                 includes_agenda_digital: false,
                 is_flexible: false,
                 max_selectable_courses: 2,
+                selectable_agendas: [],
                 selectedCourseIds: [],
               });
               setIsComboModalOpen(true);
@@ -631,13 +643,48 @@ export default function AdminCoursesPage() {
 
                   <div className="mt-4 pt-3 border-t border-zinc-100 dark:border-zinc-700/50">
                     {combo.is_flexible ? (
-                      <div className="space-y-1">
+                      <div className="space-y-1.5">
                         <span className="text-[11px] font-bold text-agro-600 dark:text-agro-400 uppercase block">
-                          Modalidad Flexible:
+                          Modalidad a Elección (El alumno elige {combo.max_selectable_courses || 2}{' '}
+                          {(combo.max_selectable_courses || 2) === 1 ? 'producto' : 'productos'}):
                         </span>
-                        <p className="text-xs text-zinc-700 dark:text-zinc-200 font-medium">
-                          El alumno elige libremente {combo.max_selectable_courses || 2} cursos entre todos los cursos disponibles.
-                        </p>
+                        {(combo.combo_courses || []).length === 0 &&
+                        (!Array.isArray(combo.selectable_agendas) || combo.selectable_agendas.length === 0) ? (
+                          <p className="text-xs text-zinc-700 dark:text-zinc-200 font-medium">
+                            Entre todos los cursos publicados disponibles.
+                          </p>
+                        ) : (
+                          <ul className="space-y-1">
+                            {(combo.combo_courses || []).map((cc: any, idx: number) => {
+                              const relCourse = Array.isArray(cc.courses) ? cc.courses[0] : cc.courses;
+                              const courseTitle =
+                                relCourse?.title ||
+                                courses.find((c) => c.id === cc.course_id)?.title ||
+                                'Curso habilitado';
+                              return (
+                                <li
+                                  key={cc.course_id || idx}
+                                  className="text-[11px] text-zinc-700 dark:text-zinc-200 flex items-start gap-2 leading-snug"
+                                >
+                                  <span className="w-1.5 h-1.5 rounded-full bg-agro-500 shrink-0 mt-1.5" />
+                                  <span className="break-words">{courseTitle}</span>
+                                </li>
+                              );
+                            })}
+                            {(combo.selectable_agendas || []).map((agId: string) => {
+                              const ag = getAgendaProductOption(agId);
+                              return (
+                                <li
+                                  key={agId}
+                                  className="text-[11px] text-amber-700 dark:text-amber-300 font-semibold flex items-start gap-2 leading-snug"
+                                >
+                                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0 mt-1.5" />
+                                  <span className="break-words">{ag?.title || agId}</span>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
                       </div>
                     ) : (
                       <>
@@ -1342,8 +1389,8 @@ export default function AdminCoursesPage() {
                 />
               </div>
 
-              {/* Modalidad: Combo Flexible (el alumno elige los cursos) vs Combo Fijo */}
-              <div className="p-3.5 rounded-xl border border-agro-300/80 dark:border-agro-800/60 bg-agro-50/70 dark:bg-agro-950/20 space-y-2.5">
+              {/* Modalidad: Combo Flexible / Promocional (el alumno elige productos) vs Combo Fijo */}
+              <div className="p-3.5 rounded-xl border border-agro-300/80 dark:border-agro-800/60 bg-agro-50/70 dark:bg-agro-950/20 space-y-3">
                 <label className="flex items-start gap-2.5 cursor-pointer">
                   <input
                     type="checkbox"
@@ -1355,32 +1402,100 @@ export default function AdminCoursesPage() {
                   />
                   <div className="space-y-0.5">
                     <span className="font-bold text-xs text-zinc-900 dark:text-zinc-100 block">
-                      Combo a elección: el alumno elige libremente sus cursos al comprar
+                      Combo a elección / Promoción: el alumno elige producto(s) al precio promocionado
                     </span>
                     <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-snug">
-                      Si activás esta opción, el alumno podrá elegir libremente entre todos los cursos disponibles al momento de pagar.
+                      Podés habilitar cursos y/o agendas específicas para que el alumno elija 1 (o más) al precio del combo, o dejarlo abierto a todo el catálogo.
                     </p>
                   </div>
                 </label>
 
                 {comboForm.is_flexible && (
-                  <div className="flex items-center gap-3 pl-6 pt-1">
-                    <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                      Cantidad de cursos a elegir:
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={10}
-                      value={comboForm.max_selectable_courses}
-                      onChange={(e) =>
-                        setComboForm({
-                          ...comboForm,
-                          max_selectable_courses: Math.max(1, Math.min(10, Number(e.target.value) || 2)),
-                        })
-                      }
-                      className="w-20 px-2.5 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-bold text-center"
-                    />
+                  <div className="space-y-3 pl-1 sm:pl-6 pt-1">
+                    <div className="flex items-center gap-3">
+                      <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                        Cantidad de productos que elige el alumno:
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={10}
+                        value={comboForm.max_selectable_courses}
+                        onChange={(e) =>
+                          setComboForm({
+                            ...comboForm,
+                            max_selectable_courses: Math.max(1, Math.min(10, Number(e.target.value) || 1)),
+                          })
+                        }
+                        className="w-20 px-2.5 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-bold text-center"
+                      />
+                    </div>
+
+                    {/* Productos habilitados para elegir (Agendas y/o Cursos) */}
+                    <div className="space-y-2">
+                      <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200 block">
+                        Productos habilitados para elegir (Cursos y/o Agendas):
+                      </span>
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">
+                        Si marcás opciones aquí, el alumno elegirá únicamente entre los productos marcados. Si no marcás ninguno, podrá elegir entre todos los cursos publicados.
+                      </p>
+
+                      {/* Agendas elegibles */}
+                      <div className="p-2.5 rounded-xl border border-amber-300/70 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/20 space-y-1.5">
+                        <span className="text-[10px] font-black uppercase tracking-wider text-amber-800 dark:text-amber-300 block">
+                          Agendas AGRO 2027
+                        </span>
+                        {AGENDA_PRODUCT_OPTIONS.map((ag) => {
+                          const isChecked = comboForm.selectable_agendas.includes(ag.id);
+                          return (
+                            <label key={ag.id} className="flex items-center gap-2 cursor-pointer text-xs">
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => {
+                                  setComboForm({
+                                    ...comboForm,
+                                    selectable_agendas: isChecked
+                                      ? comboForm.selectable_agendas.filter((id) => id !== ag.id)
+                                      : [...comboForm.selectable_agendas, ag.id],
+                                  });
+                                }}
+                                className="rounded text-amber-600 focus:ring-amber-500"
+                              />
+                              <span className="font-medium text-zinc-800 dark:text-zinc-200">{ag.title}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+
+                      {/* Cursos elegibles */}
+                      <div className="max-h-44 overflow-y-auto space-y-1.5 p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
+                        <span className="text-[10px] font-black uppercase tracking-wider text-agro-700 dark:text-agro-400 block">
+                          Cursos Disponibles
+                        </span>
+                        {courses.map((c) => {
+                          const isChecked = comboForm.selectedCourseIds.includes(c.id);
+                          return (
+                            <label key={c.id} className="flex items-center gap-2 cursor-pointer text-xs">
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => {
+                                  setComboForm({
+                                    ...comboForm,
+                                    selectedCourseIds: isChecked
+                                      ? comboForm.selectedCourseIds.filter((id) => id !== c.id)
+                                      : [...comboForm.selectedCourseIds, c.id],
+                                  });
+                                }}
+                                className="rounded text-agro-600 focus:ring-agro-500"
+                              />
+                              <span className="text-zinc-800 dark:text-zinc-200">{c.title}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>

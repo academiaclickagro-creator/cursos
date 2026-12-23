@@ -56,6 +56,7 @@ interface ComboItem {
   includes_agenda_digital?: boolean;
   is_flexible?: boolean;
   max_selectable_courses?: number;
+  selectable_agendas?: string[];
   combo_courses?: Array<{
     courses?: {
       id?: string;
@@ -631,13 +632,38 @@ export default function HomePage() {
                       <div className="px-3 py-2 rounded-xl bg-zinc-950/90 border border-zinc-800 space-y-1">
                         <span className="text-[10px] uppercase font-black text-amber-400 block tracking-wider">
                           {combo.is_flexible
-                            ? `Elegís libremente ${combo.max_selectable_courses || 2} cursos entre todos los disponibles:`
+                            ? `Elegís ${combo.max_selectable_courses || 2} ${
+                                (combo.max_selectable_courses || 2) === 1 ? 'producto' : 'productos'
+                              } al precio promocionado:`
                             : 'Programas incluidos en este combo:'}
                         </span>
                         {combo.is_flexible ? (
-                          <p className="text-[11px] text-zinc-200 leading-snug">
-                            Al ingresar a inscribirte podrás seleccionar los <strong>{combo.max_selectable_courses || 2} cursos</strong> que prefieras de todo nuestro catálogo.
-                          </p>
+                          (combo.combo_courses || []).length === 0 &&
+                          (!Array.isArray(combo.selectable_agendas) || combo.selectable_agendas.length === 0) ? (
+                            <p className="text-[11px] text-zinc-200 leading-snug">
+                              Al ingresar a inscribirte podrás seleccionar los{' '}
+                              <strong>{combo.max_selectable_courses || 2} cursos</strong> que prefieras de todo nuestro catálogo.
+                            </p>
+                          ) : (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-3 gap-y-0.5">
+                              {(combo.combo_courses || []).map((cc: any, idx: number) => (
+                                <div key={`c-${idx}`} className="flex items-start gap-1.5 text-[11px] leading-tight text-zinc-200">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-agro-400 shrink-0 mt-1" />
+                                  <span className="line-clamp-1">{cc.courses?.title || 'Curso incluido'}</span>
+                                </div>
+                              ))}
+                              {(combo.selectable_agendas || []).map((agId: string) => (
+                                <div key={`a-${agId}`} className="flex items-start gap-1.5 text-[11px] leading-tight text-amber-200 font-semibold">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0 mt-1" />
+                                  <span className="line-clamp-1">
+                                    {agId === 'agenda_fisica'
+                                      ? 'Agenda AGRO 2027 Física Impresa'
+                                      : 'Agenda AGRO 2027 Digital'}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )
                         ) : (
                           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-3 gap-y-0.5">
                             {(combo.combo_courses || []).map((cc: any, idx: number) => (

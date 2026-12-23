@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { requireAdmin } from '@/lib/serverAuth';
+import { normalizeSelectableAgendas } from '@/lib/comboProducts';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,6 +52,7 @@ export async function POST(req: NextRequest) {
       includes_agenda_digital,
       is_flexible,
       max_selectable_courses,
+      selectable_agendas = [],
       selectedCourseIds = [],
     } = body;
 
@@ -60,9 +62,23 @@ export async function POST(req: NextRequest) {
 
     const isFlexibleCombo = Boolean(is_flexible);
     const maxSelectable = Math.max(1, Math.min(10, Number(max_selectable_courses) || 2));
+    const cleanCourseIds = Array.isArray(selectedCourseIds)
+      ? Array.from(new Set(selectedCourseIds.map((c: any) => String(c || '').trim()).filter(Boolean)))
+      : [];
+    const cleanAgendas = normalizeSelectableAgendas(selectable_agendas);
 
-    if (!isFlexibleCombo && selectedCourseIds.length < 2) {
+    if (!isFlexibleCombo && cleanCourseIds.length < 2) {
       return NextResponse.json({ error: 'Un combo fijo debe incluir al menos 2 cursos.' }, { status: 400 });
+    }
+
+    const totalPoolCount = cleanCourseIds.length + cleanAgendas.length;
+    if (isFlexibleCombo && totalPoolCount > 0 && totalPoolCount < maxSelectable) {
+      return NextResponse.json(
+        {
+          error: `Seleccionaste ${totalPoolCount} producto(s) habilitado(s), pero el alumno debe elegir ${maxSelectable}. Marcá al menos ${maxSelectable} productos o reducí la cantidad a elegir.`,
+        },
+        { status: 400 }
+      );
     }
 
     const cleanSlug = (slug || title)
@@ -82,6 +98,7 @@ export async function POST(req: NextRequest) {
       includes_agenda_digital: includeAgenda,
       is_flexible: isFlexibleCombo,
       max_selectable_courses: maxSelectable,
+      selectable_agendas: isFlexibleCombo ? cleanAgendas : [],
     };
 
     let comboId = id ? String(id) : '';
@@ -96,13 +113,14 @@ export async function POST(req: NextRequest) {
         updErr &&
         (updErr.message?.includes('includes_agenda_digital') ||
           updErr.message?.includes('is_flexible') ||
-          updErr.message?.includes('max_selectable_courses'))
+          updErr.message?.includes('max_selectable_courses') ||
+          updErr.message?.includes('selectable_agendas'))
       ) {
-        if (includeAgenda || isFlexibleCombo) {
+        if (includeAgenda || isFlexibleCombo || cleanAgendas.length > 0) {
           return NextResponse.json(
             {
               error:
-                'Falta ejecutar las migraciones SQL de combos (add_includes_agenda_to_combos.sql y add_flexible_combo_to_combos.sql) en Supabase.',
+                'Falta ejecutar las migraciones SQL de combos (add_includes_agenda_to_combos.sql, add_flexible_combo_to_combos.sql y add_selectable_agendas_to_combos.sql) en Supabase.',
             },
             { status: 409 }
           );
@@ -111,6 +129,7 @@ export async function POST(req: NextRequest) {
           includes_agenda_digital: _omitAgenda,
           is_flexible: _omitFlex,
           max_selectable_courses: _omitMax,
+          selectable_agendas: _omitSelectableAgendas,
           ...legacyPayload
         } = comboPayload;
         const retryUpd = await supabaseAdmin
@@ -141,13 +160,14 @@ export async function POST(req: NextRequest) {
         comboErr &&
         (comboErr.message?.includes('includes_agenda_digital') ||
           comboErr.message?.includes('is_flexible') ||
-          comboErr.message?.includes('max_selectable_courses'))
+          comboErr.message?.includes('max_selectable_courses') ||
+          comboErr.message?.includes('selectable_agendas'))
       ) {
-        if (includeAgenda || isFlexibleCombo) {
+        if (includeAgenda || isFlexibleCombo || cleanAgendas.length > 0) {
           return NextResponse.json(
             {
               error:
-                'Falta ejecutar las migraciones SQL de combos (add_includes_agenda_to_combos.sql y add_flexible_combo_to_combos.sql) en Supabase.',
+                'Falta ejecutar las migraciones SQL de combos (add_includes_agenda_to_combos.sql, add_flexible_combo_to_combos.sql y add_selectable_agendas_to_combos.sql) en Supabase.',
             },
             { status: 409 }
           );
@@ -156,6 +176,7 @@ export async function POST(req: NextRequest) {
           includes_agenda_digital: _omitAgenda,
           is_flexible: _omitFlex,
           max_selectable_courses: _omitMax,
+          selectable_agendas: _omitSelectableAgendas,
           ...legacyPayload
         } = comboPayload;
         const retryCombo = await supabaseAdmin
@@ -178,9 +199,9 @@ export async function POST(req: NextRequest) {
       comboId = newCombo.id;
     }
 
-    // Vincular en tabla intermedia combo_courses (si no es flexible y hay cursos seleccionados)
-    if (!isFlexibleCombo && Array.isArray(selectedCourseIds) && selectedCourseIds.length > 0) {
-      const comboCoursesData = selectedCourseIds.map((cId: string) => ({
+    // Vincular en tabla intermedia combo_courses (para combos fijos o pool específico de combos flexibles)
+    if (cleanCourseIds.length > 0) {
+      const comboCoursesData = cleanCourseIds.map((cId: string) => ({
         combo_id: comboId,
         course_id: cId,
       }));

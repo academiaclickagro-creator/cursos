@@ -13,11 +13,23 @@ export async function GET() {
       .order('created_at', { ascending: false });
 
     // 2. Combos publicados
-    const { data: combos, error: combosError } = await supabaseAdmin
+    let { data: combos, error: combosError } = await supabaseAdmin
       .from('combos')
-      .select('id, title, slug, description, cover_image, price, is_published, includes_agenda_digital, is_flexible, max_selectable_courses, created_at, combo_courses(course_id, courses(id, title))')
+      .select('id, title, slug, description, cover_image, price, is_published, includes_agenda_digital, is_flexible, max_selectable_courses, selectable_agendas, created_at, combo_courses(course_id, courses(id, title))')
       .eq('is_published', true)
       .order('created_at', { ascending: false });
+
+    if (combosError && combosError.message?.includes('selectable_agendas')) {
+      const fallbackCombos = await supabaseAdmin
+        .from('combos')
+        .select('id, title, slug, description, cover_image, price, is_published, includes_agenda_digital, is_flexible, max_selectable_courses, created_at, combo_courses(course_id, courses(id, title))')
+        .eq('is_published', true)
+        .order('created_at', { ascending: false });
+      combos = (fallbackCombos.data || []).map((cb: any) => ({
+        ...cb,
+        selectable_agendas: [],
+      }));
+    }
 
     // Mapear cover_image a image_url para compatibilidad uniforme en el frontend
     const mappedCourses = (courses || []).map((c) => ({
