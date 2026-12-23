@@ -623,7 +623,7 @@ export default function CourseClassroomPage({ params }: ClassroomPageProps) {
                 className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-agro-500 hover:bg-agro-600 text-white font-bold text-sm transition-all shadow-lg hover:shadow-agro-500/25"
               >
                 <ShoppingBag className="w-4 h-4" />
-                <span>Inscribirme ahora ({course?.price ? `$${course.price} ARS` : 'Comprar Curso'})</span>
+                <span>Inscribirme ahora ({course?.price ? `$${Number(course.price).toLocaleString('es-AR')} ARS` : 'Comprar Curso'})</span>
               </Link>
 
               {!currentUser && (

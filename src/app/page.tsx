@@ -130,7 +130,7 @@ export default function HomePage() {
     async function loadCatalog() {
       setLoadingCatalog(true);
       try {
-        const response = await fetch('/api/catalog');
+        const response = await fetch('/api/catalog', { cache: 'no-store' });
         const data = await response.json().catch(() => null);
 
         const coursesData: CourseItem[] = data?.courses || [];

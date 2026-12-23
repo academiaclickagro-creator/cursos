@@ -2917,6 +2917,22 @@ Por favor confírmenme el despacho y los datos de pago al alias CLICKAGRO. ¡Muc
       setHtml('faq2-digital-cuotas', dig.cuotasMax > 1 ? `se puede abonar en hasta <strong>${dig.cuotasMax} cuotas</strong>` : 'se abona en <strong>1 pago único</strong>');
       setText('faq2-fisica-price', fisFmt);
       setHtml('faq2-fisica-cuotas', fis.cuotasMax > 1 ? `en hasta <strong>${fis.cuotasMax} cuotas</strong>` : 'en <strong>1 pago único</strong>');
+
+      // Actualizar JSON-LD (Schema SEO) para que no queden precios viejos indexados
+      try {
+        const ldScript = document.querySelector('script[type="application/ld+json"]');
+        if (ldScript && ldScript.textContent) {
+          const schema = JSON.parse(ldScript.textContent);
+          schema.description = `Agenda Agropecuaria 2027 en formato digital editable e interactivo (${digFmt}${dig.cuotasMax > 1 ? ` en hasta ${dig.cuotasMax} cuotas` : ' pago único'}) o formato físico impreso anillado (${fisFmt} con envío gratuito${fis.cuotasMax > 1 ? ` en hasta ${fis.cuotasMax} cuotas` : ' pago único'}). Consultas y pedidos al 11 2366 3993.`;
+          if (Array.isArray(schema.offers)) {
+            if (schema.offers[0]) schema.offers[0].price = String(Math.round(dig.precio));
+            if (schema.offers[1]) schema.offers[1].price = String(Math.round(fis.precio));
+          }
+          ldScript.textContent = JSON.stringify(schema, null, 2);
+        }
+      } catch (err) {
+        console.warn('No se pudo actualizar JSON-LD de precios:', err);
+      }
     }
 
     // Aplicar precios guardados inmediatamente y sincronizar con Supabase / API

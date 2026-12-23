@@ -42,10 +42,17 @@ export async function GET() {
       image_url: cb.cover_image || null,
     }));
 
-    return NextResponse.json({
-      courses: mappedCourses,
-      combos: mappedCombos,
-    });
+    return NextResponse.json(
+      {
+        courses: mappedCourses,
+        combos: mappedCombos,
+      },
+      {
+        headers: {
+          'Cache-Control': 'no-store, max-age=0, must-revalidate',
+        },
+      }
+    );
   } catch (error: any) {
     console.error('[API_CATALOG_ERROR]', error);
     return NextResponse.json(

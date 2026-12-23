@@ -116,7 +116,7 @@ export async function GET(req: NextRequest) {
         raw: defaultList,
       }, {
         headers: {
-          'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=120',
+          'Cache-Control': 'no-store, max-age=0, must-revalidate',
         },
       });
     }

@@ -2350,6 +2350,12 @@
           }
         });
       }
+      window.addEventListener('clickagro-prices-updated', () => {
+        if (currentUser) {
+          renderPricesSection();
+          updateManualOrderTypeLabels();
+        }
+      });
 
       // Sincronizar con Supabase Cloud y activar Realtime
       if (typeof fetchOrdersFromSupabase === 'function') {

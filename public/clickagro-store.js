@@ -201,9 +201,9 @@ async function fetchProductPrices() {
     console.warn('Error consultando precios en Supabase:', err);
   }
 
-  // 2. Fallback al endpoint serverless /api/precios
+  // 2. Fallback al endpoint serverless /api/precios (sin caché)
   try {
-    const resp = await fetch('/api/precios');
+    const resp = await fetch('/api/precios', { cache: 'no-store' });
     if (resp.ok) {
       const json = await resp.json().catch(() => null);
       if (json && json.success && json.data) {
@@ -288,11 +288,23 @@ async function saveProductPrices(pricesInput, adminEmail = 'admin') {
     console.warn('No se pudo sincronizar precios directo en Supabase:', err);
   }
 
-  // Sincronizar con /api/precios (Vercel Serverless)
+  // Sincronizar con /api/precios (Next.js Serverless con service_role)
   try {
+    const headers = { 'Content-Type': 'application/json' };
+    try {
+      const client = initSupabase();
+      if (client && client.auth && typeof client.auth.getSession === 'function') {
+        const { data: sessData } = await client.auth.getSession();
+        if (sessData && sessData.session && sessData.session.access_token) {
+          headers['Authorization'] = `Bearer ${sessData.session.access_token}`;
+        }
+      }
+    } catch {}
+
     const resp = await fetch('/api/precios', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
+      cache: 'no-store',
       body: JSON.stringify({
         fisica: normalized.fisica,
         digital: normalized.digital,
@@ -405,6 +417,7 @@ const INITIAL_DEMO_DIGITAL = [
 // MAPEOS BIDIRECCIONALES SUPABASE (Postgres <-> JS)
 // ==========================================
 function mapFisicaFromDb(row) {
+  const currentFisicaPrice = getProductPrices().fisica.precio;
   return {
     id: row.id,
     fecha: row.fecha || '',
@@ -417,8 +430,8 @@ function mapFisicaFromDb(row) {
     provincia: row.provincia || '',
     cp: row.cp || '',
     notas: row.notas || '',
-    cuotas: row.cuotas || '1 pago de $150.000',
-    monto: Number(row.monto) || 150000,
+    cuotas: row.cuotas || `1 pago de ${formatPriceARS(currentFisicaPrice)}`,
+    monto: Number(row.monto) || currentFisicaPrice,
     estadoPago: row.estado_pago || row.estadoPago || 'Registrado',
     estadoDespacho: row.estado_despacho || row.estadoDespacho || 'Pendiente',
     numeroGuia: row.numero_guia || row.numeroGuia || '',
@@ -427,6 +440,7 @@ function mapFisicaFromDb(row) {
 }
 
 function mapFisicaToDb(order) {
+  const currentFisicaPrice = getProductPrices().fisica.precio;
   return {
     id: order.id,
     fecha: order.fecha,
@@ -440,7 +454,7 @@ function mapFisicaToDb(order) {
     cp: order.cp,
     notas: order.notas || null,
     cuotas: order.cuotas,
-    monto: Number(order.monto) || 150000,
+    monto: Number(order.monto) || currentFisicaPrice,
     estado_pago: order.estadoPago || 'Registrado',
     estado_despacho: order.estadoDespacho || 'Pendiente',
     numero_guia: order.numeroGuia || '',
@@ -449,6 +463,7 @@ function mapFisicaToDb(order) {
 }
 
 function mapDigitalFromDb(row) {
+  const currentDigitalPrice = getProductPrices().digital.precio;
   const telValue = row.tel || row.telefono || '';
   return {
     id: row.id,
@@ -457,8 +472,8 @@ function mapDigitalFromDb(row) {
     email: row.email || '',
     tel: telValue,
     telefono: telValue,
-    cuotas: row.cuotas || '1 pago de $50.000',
-    monto: Number(row.monto) || 50000,
+    cuotas: row.cuotas || `1 pago de ${formatPriceARS(currentDigitalPrice)}`,
+    monto: Number(row.monto) || currentDigitalPrice,
     estadoPago: row.estado_pago || row.estadoPago || 'Registrado',
     enviado: Boolean(row.enviado),
     fechaEnvio: row.fecha_envio || row.fechaEnvio || null,
@@ -468,6 +483,7 @@ function mapDigitalFromDb(row) {
 }
 
 function mapDigitalToDb(order) {
+  const currentDigitalPrice = getProductPrices().digital.precio;
   return {
     id: order.id,
     fecha: order.fecha,
@@ -475,7 +491,7 @@ function mapDigitalToDb(order) {
     email: order.email,
     tel: order.tel,
     cuotas: order.cuotas,
-    monto: Number(order.monto) || 50000,
+    monto: Number(order.monto) || currentDigitalPrice,
     estado_pago: order.estadoPago || 'Registrado',
     enviado: Boolean(order.enviado),
     fecha_envio: order.fechaEnvio || null,
@@ -1417,7 +1433,7 @@ function exportOrdersToCSV(type) {
         `"${o.cp || ''}"`,
         `"${(o.notas || '').replace(/"/g, '""')}"`,
         `"${o.cuotas || ''}"`,
-        o.monto || 150000,
+        o.monto || getProductPrices().fisica.precio,
         `"${o.estadoPago || ''}"`,
         `"${o.estadoDespacho || ''}"`,
         `"${o.numeroGuia || ''}"`
@@ -1438,7 +1454,7 @@ function exportOrdersToCSV(type) {
         `"${o.email || ''}"`,
         `"${o.tel || ''}"`,
         `"${o.cuotas || ''}"`,
-        o.monto || 50000,
+        o.monto || getProductPrices().digital.precio,
         `"${o.estadoPago || ''}"`,
         o.enviado ? 'SI' : 'NO',
         `"${o.fechaEnvio || ''}"`,
