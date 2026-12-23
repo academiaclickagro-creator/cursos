@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { 
@@ -63,6 +63,54 @@ interface ComboItem {
       title: string;
     };
   }>;
+}
+
+function ComboCardImage({ imageUrl, title }: { imageUrl?: string; title: string }) {
+  const [isVertical, setIsVertical] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+
+  const checkOrientation = (img: HTMLImageElement | null) => {
+    if (!img || !img.naturalWidth || !img.naturalHeight) return;
+    setIsVertical(img.naturalHeight > img.naturalWidth);
+  };
+
+  useEffect(() => {
+    setIsVertical(false);
+    if (imgRef.current?.complete) {
+      checkOrientation(imgRef.current);
+    }
+  }, [imageUrl]);
+
+  return (
+    <div
+      className={`relative w-full h-36 md:h-auto md:self-stretch bg-zinc-950 overflow-hidden flex items-center justify-center shrink-0 border-b md:border-b-0 md:border-r border-zinc-800/80 ${
+        isVertical
+          ? 'md:w-[140px] lg:w-[160px]'
+          : 'md:w-[26%] lg:w-[24%]'
+      }`}
+    >
+      {imageUrl ? (
+        <img
+          ref={imgRef}
+          src={imageUrl}
+          alt={title}
+          onLoad={(e) => checkOrientation(e.currentTarget)}
+          className={`w-full h-full md:absolute md:inset-0 ${
+            isVertical ? 'object-contain' : 'object-cover'
+          } group-hover:scale-105 transition-transform duration-500`}
+        />
+      ) : (
+        <div className="w-full h-full flex flex-col items-center justify-center text-zinc-500 bg-zinc-900/80 p-3">
+          <Layers className="w-7 h-7 mb-1 text-amber-500/70" />
+          <span className="text-[11px] font-semibold text-zinc-400">Pack Click Agro</span>
+        </div>
+      )}
+      <div className="absolute top-2.5 left-2.5 z-10 bg-agro-500 text-white px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shadow-sm flex items-center gap-1">
+        <Layers className="w-3 h-3" />
+        <span>Pack Formativo</span>
+      </div>
+    </div>
+  );
 }
 
 export default function HomePage() {
@@ -487,105 +535,7 @@ export default function HomePage() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             
-            {/* 1. Tarjetas de Cursos Individuales */}
-            {(activeFilter === 'all' || activeFilter === 'courses') &&
-              courses.map((course) => (
-                <div
-                  key={course.id}
-                  className="group bg-gradient-to-b from-white to-zinc-200 dark:from-zinc-900 dark:to-zinc-950 rounded-2xl border-[3px] border-zinc-300 dark:border-zinc-700 overflow-hidden shadow-md hover:shadow-[0_24px_50px_-10px_rgba(6,78,59,0.55)] dark:hover:shadow-[0_24px_50px_-10px_rgba(0,0,0,0.9)] hover:-translate-y-1.5 hover:border-agro-600 transition-all duration-300 flex flex-col justify-between"
-                >
-                  <div>
-                    {/* Portada */}
-                    <div className="relative w-full aspect-video bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800 overflow-hidden">
-                      {course.image_url ? (
-                        <img
-                          src={course.image_url}
-                          alt={course.title}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex flex-col items-center justify-center text-zinc-500 bg-zinc-900/80 rounded-2xl border border-zinc-800">
-                          <BookOpen className="w-9 h-9 mb-2 text-agro-500/70" />
-                          <span className="text-xs font-semibold text-zinc-400">Academia Click Agro</span>
-                        </div>
-                      )}
-                      <div className="absolute top-3.5 left-3.5 bg-zinc-950/85 backdrop-blur-md px-3.5 py-1 rounded-full text-[11px] font-bold text-white border border-white/10 uppercase tracking-wider flex items-center gap-1.5">
-                        <BookOpen className="w-3.5 h-3.5 text-agro-400" />
-                        <span>Curso Especializado</span>
-                      </div>
-                    </div>
-
-                    {/* Contenido */}
-                    <div className="p-6 sm:p-7 space-y-3.5">
-                      <h3 className="text-lg font-bold text-zinc-900 dark:text-white line-clamp-2 group-hover:text-agro-600 dark:group-hover:text-agro-400 transition-colors leading-snug">
-                        {course.title}
-                      </h3>
-                      <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 line-clamp-3 leading-relaxed">
-                        {course.description}
-                      </p>
-
-                      {/* Atributos incluidos */}
-                      <div className="pt-3 space-y-2 border-t border-zinc-100 dark:border-zinc-800 text-xs text-zinc-600 dark:text-zinc-300">
-                        <div className="flex items-center gap-2">
-                          <CheckCircle2 className="w-4 h-4 text-agro-500 shrink-0" />
-                          <span>Clases en video HD con acceso ilimitado</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <CheckCircle2 className="w-4 h-4 text-agro-500 shrink-0" />
-                          <span>Planillas Excel y guías de campo descargables</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <CheckCircle2 className="w-4 h-4 text-agro-500 shrink-0" />
-                          <span>Certificado Oficial Click Agro con código QR</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Footer con Precio y Botón CTA */}
-                  <div className="p-6 sm:p-7 pt-0">
-                    <div className="text-center mb-3">
-                      <span className="text-[10px] uppercase text-zinc-400 block font-bold tracking-wider">Inversión Final</span>
-                      <div className="flex items-baseline justify-center gap-1">
-                        <span className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-white tracking-tight">
-                          ${Number(course.price).toLocaleString('es-AR')}
-                        </span>
-                        <span className="text-xs text-zinc-400 font-bold">ARS</span>
-                      </div>
-                    </div>
-
-                    {/* Cintillo compacto de cuotas con Mercado Pago */}
-                    <div className="mb-3.5 px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800/60 border border-black dark:border-black/80 flex items-center justify-between gap-2.5">
-                      <div className="min-w-0">
-                        <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5 leading-none">
-                          <CreditCard className="w-3.5 h-3.5 text-agro-600 dark:text-agro-400 shrink-0" />
-                          Pagá en cuotas con Mercado Pago
-                        </span>
-                        <span className="text-[10px] text-zinc-500 dark:text-zinc-400 block mt-1">
-                          Tarjetas de crédito, débito o efectivo
-                        </span>
-                      </div>
-                      <div className="bg-white rounded-lg px-2 py-1 shrink-0 border border-zinc-300/80 shadow-2xs">
-                        <img
-                          src="/mercadopago-cuotas.png"
-                          alt="Mercado Pago"
-                          className="h-7 w-auto object-contain"
-                        />
-                      </div>
-                    </div>
-
-                    <Link
-                      href={`/checkout?course_id=${course.id}`}
-                      className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-agro-500 hover:bg-agro-600 active:scale-95 text-white font-bold text-xs sm:text-sm shadow-md hover:shadow-agro-500/25 transition-all"
-                    >
-                      <ShoppingBag className="w-4 h-4" />
-                      <span>Inscribirme al Curso</span>
-                    </Link>
-                  </div>
-                </div>
-              ))}
-
-            {/* 2. Tarjetas de Combos Promocionales (Horizontal Compacta) */}
+            {/* 1. Tarjetas de Combos Promocionales (Horizontal Compacta) */}
             {(activeFilter === 'all' || activeFilter === 'combos') &&
               combos.map((combo) => (
                 <div
@@ -599,24 +549,7 @@ export default function HomePage() {
                   </div>
 
                   {/* Columna Izquierda: Imagen del Combo */}
-                  <div className="relative w-full h-36 md:h-auto md:w-[26%] lg:w-[24%] bg-zinc-950 overflow-hidden flex items-center justify-center shrink-0 border-b md:border-b-0 md:border-r border-zinc-800/80">
-                    {combo.image_url ? (
-                      <img
-                        src={combo.image_url}
-                        alt={combo.title}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex flex-col items-center justify-center text-zinc-500 bg-zinc-900/80 p-3">
-                        <Layers className="w-7 h-7 mb-1 text-amber-500/70" />
-                        <span className="text-[11px] font-semibold text-zinc-400">Pack Click Agro</span>
-                      </div>
-                    )}
-                    <div className="absolute top-2.5 left-2.5 bg-agro-500 text-white px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shadow-sm flex items-center gap-1">
-                      <Layers className="w-3 h-3" />
-                      <span>Pack Formativo</span>
-                    </div>
-                  </div>
+                  <ComboCardImage imageUrl={combo.image_url} title={combo.title} />
 
                   {/* Columna Derecha: Información, Cursos Incluidos y CTA */}
                   <div className="flex-1 p-4 sm:p-5 flex flex-col justify-between gap-2.5">
@@ -722,6 +655,104 @@ export default function HomePage() {
                         <span>Adquirir Combo Completo</span>
                       </Link>
                     </div>
+                  </div>
+                </div>
+              ))}
+
+            {/* 2. Tarjetas de Cursos Individuales */}
+            {(activeFilter === 'all' || activeFilter === 'courses') &&
+              courses.map((course) => (
+                <div
+                  key={course.id}
+                  className="group bg-gradient-to-b from-white to-zinc-200 dark:from-zinc-900 dark:to-zinc-950 rounded-2xl border-[3px] border-zinc-300 dark:border-zinc-700 overflow-hidden shadow-md hover:shadow-[0_24px_50px_-10px_rgba(6,78,59,0.55)] dark:hover:shadow-[0_24px_50px_-10px_rgba(0,0,0,0.9)] hover:-translate-y-1.5 hover:border-agro-600 transition-all duration-300 flex flex-col justify-between"
+                >
+                  <div>
+                    {/* Portada */}
+                    <div className="relative w-full aspect-video bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800 overflow-hidden">
+                      {course.image_url ? (
+                        <img
+                          src={course.image_url}
+                          alt={course.title}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center text-zinc-500 bg-zinc-900/80 rounded-2xl border border-zinc-800">
+                          <BookOpen className="w-9 h-9 mb-2 text-agro-500/70" />
+                          <span className="text-xs font-semibold text-zinc-400">Academia Click Agro</span>
+                        </div>
+                      )}
+                      <div className="absolute top-3.5 left-3.5 bg-zinc-950/85 backdrop-blur-md px-3.5 py-1 rounded-full text-[11px] font-bold text-white border border-white/10 uppercase tracking-wider flex items-center gap-1.5">
+                        <BookOpen className="w-3.5 h-3.5 text-agro-400" />
+                        <span>Curso Especializado</span>
+                      </div>
+                    </div>
+
+                    {/* Contenido */}
+                    <div className="p-6 sm:p-7 space-y-3.5">
+                      <h3 className="text-lg font-bold text-zinc-900 dark:text-white line-clamp-2 group-hover:text-agro-600 dark:group-hover:text-agro-400 transition-colors leading-snug">
+                        {course.title}
+                      </h3>
+                      <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 line-clamp-3 leading-relaxed">
+                        {course.description}
+                      </p>
+
+                      {/* Atributos incluidos */}
+                      <div className="pt-3 space-y-2 border-t border-zinc-100 dark:border-zinc-800 text-xs text-zinc-600 dark:text-zinc-300">
+                        <div className="flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-agro-500 shrink-0" />
+                          <span>Clases en video HD con acceso ilimitado</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-agro-500 shrink-0" />
+                          <span>Planillas Excel y guías de campo descargables</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-agro-500 shrink-0" />
+                          <span>Certificado Oficial Click Agro con código QR</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Footer con Precio y Botón CTA */}
+                  <div className="p-6 sm:p-7 pt-0">
+                    <div className="text-center mb-3">
+                      <span className="text-[10px] uppercase text-zinc-400 block font-bold tracking-wider">Inversión Final</span>
+                      <div className="flex items-baseline justify-center gap-1">
+                        <span className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-white tracking-tight">
+                          ${Number(course.price).toLocaleString('es-AR')}
+                        </span>
+                        <span className="text-xs text-zinc-400 font-bold">ARS</span>
+                      </div>
+                    </div>
+
+                    {/* Cintillo compacto de cuotas con Mercado Pago */}
+                    <div className="mb-3.5 px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800/60 border border-black dark:border-black/80 flex items-center justify-between gap-2.5">
+                      <div className="min-w-0">
+                        <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5 leading-none">
+                          <CreditCard className="w-3.5 h-3.5 text-agro-600 dark:text-agro-400 shrink-0" />
+                          Pagá en cuotas con Mercado Pago
+                        </span>
+                        <span className="text-[10px] text-zinc-500 dark:text-zinc-400 block mt-1">
+                          Tarjetas de crédito, débito o efectivo
+                        </span>
+                      </div>
+                      <div className="bg-white rounded-lg px-2 py-1 shrink-0 border border-zinc-300/80 shadow-2xs">
+                        <img
+                          src="/mercadopago-cuotas.png"
+                          alt="Mercado Pago"
+                          className="h-7 w-auto object-contain"
+                        />
+                      </div>
+                    </div>
+
+                    <Link
+                      href={`/checkout?course_id=${course.id}`}
+                      className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-agro-500 hover:bg-agro-600 active:scale-95 text-white font-bold text-xs sm:text-sm shadow-md hover:shadow-agro-500/25 transition-all"
+                    >
+                      <ShoppingBag className="w-4 h-4" />
+                      <span>Inscribirme al Curso</span>
+                    </Link>
                   </div>
                 </div>
               ))}
