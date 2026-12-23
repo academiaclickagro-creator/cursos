@@ -125,7 +125,18 @@ export const Footer: React.FC = () => {
         </div>
 
         <div className="mt-12 pt-8 border-t border-zinc-800/80 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-zinc-500">
-          <p>© {new Date().getFullYear()} Academia Click Agro. Todos los derechos reservados.</p>
+          <div className="space-y-1 text-center sm:text-left">
+            <p>© {new Date().getFullYear()} Academia Click Agro. Todos los derechos reservados.</p>
+            <p className="text-zinc-400">
+              Desarrollo de Software Matias Vidal -{' '}
+              <a
+                href="mailto:matiasvidal11972@gmail.com"
+                className="hover:text-agro-400 transition-colors"
+              >
+                matiasvidal11972@gmail.com
+              </a>
+            </p>
+          </div>
           <div className="flex gap-6">
             <span className="hover:text-zinc-300 cursor-pointer">Términos del Servicio</span>
             <span className="hover:text-zinc-300 cursor-pointer">Política de Privacidad</span>
