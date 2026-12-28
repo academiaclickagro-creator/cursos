@@ -8,27 +8,46 @@ interface Course {
   is_published: boolean;
 }
 
+interface ComboData {
+  id: string;
+  title: string;
+  description: string;
+  isFlexible: boolean;
+  maxSelectableCourses: number;
+  includesAgenda: boolean;
+}
+
 const ComboRegalaConocimiento = () => {
   const [courses, setCourses] = useState<Course[]>([]);
   const [selectedCourse, setSelectedCourse] = useState<string>('');
+  const [comboData, setComboData] = useState<ComboData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  // ID del combo "Regala Conocimiento" - esto debería venir de la base de datos o ser configurable
+  const comboId = 'regala-conocimiento';
+
   useEffect(() => {
-    fetchCourses();
+    fetchComboCourses();
   }, []);
 
-  const fetchCourses = async () => {
+  const fetchComboCourses = async () => {
     try {
-      const response = await fetch('/api/admin/courses');
+      const response = await fetch(`/api/admin/combos/${comboId}/courses`);
       const data = await response.json();
       
       if (data.success) {
-        // Filtrar solo cursos publicados
-        const publishedCourses = data.courses.filter((course: Course) => course.is_published);
-        setCourses(publishedCourses);
+        setCourses(data.availableCourses);
+        setComboData({
+          id: data.combo.id,
+          title: data.combo.title,
+          description: data.combo.description,
+          isFlexible: data.isFlexible,
+          maxSelectableCourses: data.maxSelectableCourses,
+          includesAgenda: data.includesAgenda,
+        });
       } else {
-        setError('Error al cargar los cursos');
+        setError('Error al cargar los cursos del combo');
       }
     } catch (err) {
       setError('Error de conexión');
@@ -45,6 +64,14 @@ const ComboRegalaConocimiento = () => {
     return courses.find(course => course.id === selectedCourse);
   };
 
+  const getComboTitle = () => {
+    return comboData?.title || 'Combo Regala Conocimiento';
+  };
+
+  const getComboDescription = () => {
+    return comboData?.description || 'Elige 1 curso de los disponibles para este combo + la agenda digital AGRO 2027';
+  };
+
   const calculateComboPrice = () => {
     const selectedCourseData = getSelectedCourseData();
     const agendaPrice = 2990; // Precio de la agenda digital
@@ -54,15 +81,17 @@ const ComboRegalaConocimiento = () => {
 
   return (
     <div className="max-w-4xl mx-auto p-6 bg-white rounded-lg shadow-lg">
-      <h1 className="text-3xl font-bold text-gray-800 mb-6">Combo Regala Conocimiento</h1>
-      <p className="text-gray-600 mb-8">
-        El cliente puede elegir 1 curso entre los disponibles + la agenda digital AGRO 2027
-      </p>
+      <h1 className="text-3xl font-bold text-gray-800 mb-2">Combo Regala Conocimiento</h1>
+      {comboData && (
+        <p className="text-lg text-gray-600 mb-8">
+          Elige 1 curso de los disponibles para este combo + la agenda digital AGRO 2027
+        </p>
+      )}
 
       <div className="space-y-6">
         {/* Selección de curso */}
         <div className="border border-gray-200 rounded-lg p-6">
-          <h2 className="text-xl font-semibold text-gray-800 mb-4">1. Elige un curso</h2>
+          <h2 className="text-xl font-semibold text-gray-800 mb-4">1. {getComboTitle()}</h2>
           
           {loading ? (
             <div className="flex items-center justify-center py-4">
