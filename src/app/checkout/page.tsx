@@ -131,11 +131,30 @@ function CheckoutContent() {
           });
           setIsCombo(false);
         } else if (comboId) {
-          const { data: combo } = await supabaseBrowser
-            .from('combos')
-            .select('*, combo_courses(course_id, courses(id, title))')
-            .eq('id', comboId)
-            .maybeSingle();
+          // Usar /api/catalog (supabaseAdmin) para evitar que RLS oculte combo_courses al usuario final
+          let combo: any = null;
+          let catalogCourses: any[] = [];
+          try {
+            const catRes = await fetch('/api/catalog', { cache: 'no-store' });
+            if (catRes.ok) {
+              const catData = await catRes.json();
+              catalogCourses = Array.isArray(catData?.courses) ? catData.courses : [];
+              combo = (catData?.combos || []).find(
+                (cb: any) => cb.id === comboId || cb.slug === comboId
+              ) || null;
+            }
+          } catch (catErr) {
+            console.error('[CHECKOUT_CATALOG_FETCH_ERROR]', catErr);
+          }
+
+          if (!combo) {
+            const { data: fallbackCombo } = await supabaseBrowser
+              .from('combos')
+              .select('*, combo_courses(course_id, courses(id, title, slug, description, cover_image, price, is_published))')
+              .eq('id', comboId)
+              .maybeSingle();
+            combo = fallbackCombo;
+          }
 
           setItem(combo || {
             id: comboId,
@@ -156,13 +175,20 @@ function CheckoutContent() {
             if (allowedCourseIds.length > 0 || allowedAgendas.length > 0) {
               let filteredCourses: any[] = [];
               if (allowedCourseIds.length > 0) {
-                const { data: pubCourses } = await supabaseBrowser
-                  .from('courses')
-                  .select('id, title, slug, description, cover_image, price')
-                  .in('id', allowedCourseIds)
-                  .eq('is_published', true)
-                  .order('created_at', { ascending: false });
-                filteredCourses = (pubCourses || []).map((c: any) => ({ ...c, productKind: 'course' }));
+                if (catalogCourses.length > 0) {
+                  const allowedSet = new Set(allowedCourseIds);
+                  filteredCourses = catalogCourses
+                    .filter((c: any) => allowedSet.has(c.id))
+                    .map((c: any) => ({ ...c, productKind: 'course' }));
+                } else {
+                  const { data: pubCourses } = await supabaseBrowser
+                    .from('courses')
+                    .select('id, title, slug, description, cover_image, price')
+                    .in('id', allowedCourseIds)
+                    .eq('is_published', true)
+                    .order('created_at', { ascending: false });
+                  filteredCourses = (pubCourses || []).map((c: any) => ({ ...c, productKind: 'course' }));
+                }
               }
 
               const agendaItems = AGENDA_PRODUCT_OPTIONS.filter((ag) =>
@@ -176,12 +202,16 @@ function CheckoutContent() {
 
               setAvailableCourses([...filteredCourses, ...agendaItems]);
             } else {
-              const { data: pubCourses } = await supabaseBrowser
-                .from('courses')
-                .select('id, title, slug, description, cover_image, price')
-                .eq('is_published', true)
-                .order('created_at', { ascending: false });
-              setAvailableCourses((pubCourses || []).map((c: any) => ({ ...c, productKind: 'course' })));
+              if (catalogCourses.length > 0) {
+                setAvailableCourses(catalogCourses.map((c: any) => ({ ...c, productKind: 'course' })));
+              } else {
+                const { data: pubCourses } = await supabaseBrowser
+                  .from('courses')
+                  .select('id, title, slug, description, cover_image, price')
+                  .eq('is_published', true)
+                  .order('created_at', { ascending: false });
+                setAvailableCourses((pubCourses || []).map((c: any) => ({ ...c, productKind: 'course' })));
+              }
             }
           }
         }

@@ -15,14 +15,14 @@ export async function GET() {
     // 2. Combos publicados
     let { data: combos, error: combosError } = await supabaseAdmin
       .from('combos')
-      .select('id, title, slug, description, cover_image, price, is_published, includes_agenda_digital, is_flexible, max_selectable_courses, selectable_agendas, created_at, combo_courses(course_id, courses(id, title))')
+      .select('id, title, slug, description, cover_image, price, is_published, includes_agenda_digital, is_flexible, max_selectable_courses, selectable_agendas, created_at, combo_courses(course_id, courses(id, title, slug, description, cover_image, price, is_published))')
       .eq('is_published', true)
       .order('created_at', { ascending: false });
 
     if (combosError && combosError.message?.includes('selectable_agendas')) {
       const fallbackCombos = await supabaseAdmin
         .from('combos')
-        .select('id, title, slug, description, cover_image, price, is_published, includes_agenda_digital, is_flexible, max_selectable_courses, created_at, combo_courses(course_id, courses(id, title))')
+        .select('id, title, slug, description, cover_image, price, is_published, includes_agenda_digital, is_flexible, max_selectable_courses, created_at, combo_courses(course_id, courses(id, title, slug, description, cover_image, price, is_published))')
         .eq('is_published', true)
         .order('created_at', { ascending: false });
       combos = (fallbackCombos.data || []).map((cb: any) => ({
