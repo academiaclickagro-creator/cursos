@@ -24,8 +24,9 @@ const ComboRegalaConocimiento = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // ID del combo "Regala Conocimiento"
+  // ID y posibles SLUGs del combo "Regala Conocimiento"
   const comboId = 'regala-conocimiento';
+  const possibleComboIds = ['regala-conocimiento', 'combo-regala-conocimiento', 'regala-conocimiento-combo'];
 
   useEffect(() => {
     fetchComboCourses();
@@ -33,11 +34,23 @@ const ComboRegalaConocimiento = () => {
 
   const fetchComboCourses = async () => {
     try {
-      // Intentamos obtener los cursos específicos habilitados para este combo
-      const response = await fetch(`/api/admin/combos/${comboId}/courses`);
-      const data = await response.json();
+      let data = null;
+      let foundCombo = false;
       
-      if (data.success) {
+      // Intentamos obtener los cursos específicos habilitados para este combo
+      // Probamos todos los posibles IDs/SLUGs del combo
+      for (const id of possibleComboIds) {
+        const response = await fetch(`/api/admin/combos/${id}/courses`);
+        const result = await response.json();
+        
+        if (result.success && result.availableCourses.length > 0) {
+          data = result;
+          foundCombo = true;
+          break;
+        }
+      }
+      
+      if (foundCombo && data) {
         setCourses(data.availableCourses);
         setComboData({
           id: data.combo.id,
@@ -48,8 +61,8 @@ const ComboRegalaConocimiento = () => {
           includesAgenda: data.includesAgenda,
         });
       } else {
-        // Fallback: Si el combo no existe en la DB con ese ID exacto, informamos
-        setError('El combo "Regala Conocimiento" debe ser configurado en el panel de administración con los 5 cursos habilitados.');
+        // Si no encontramos el combo con ninguno de los IDs esperados
+        setError('El combo "Regala Conocimiento" debe ser configurado en el panel de administración con los 5 cursos habilitados. Por favor, verifica que el combo exista y tenga cursos asociados.');
       }
     } catch (err) {
       setError('Error de conexión al cargar el combo');

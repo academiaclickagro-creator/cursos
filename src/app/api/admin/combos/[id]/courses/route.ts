@@ -17,42 +17,33 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   try {
     const comboId = params.id;
     
-    // Obtener información del combo
+    // Obtener información del combo con sus cursos asociados (por ID o por SLUG)
     const { data: combo, error: comboError } = await supabaseAdmin
       .from('combos')
       .select('*, combo_courses(course_id, courses(id, title, description, price, is_published))')
-      .eq('id', comboId)
+      .or(`id.eq.${comboId},slug.eq.${comboId}`)
       .maybeSingle();
 
     if (comboError || !combo) {
       return NextResponse.json({ error: 'Combo no encontrado' }, { status: 404 });
     }
 
-    let availableCourses: any[] = [];
+    // Los cursos disponibles son SIEMPRE los asociados al combo en combo_courses,
+    // ya sea un combo fijo o un combo flexible con un pool limitado de opciones.
+    const associatedCourses = combo.combo_courses || [];
+    let availableCourses = associatedCourses.map((cc: any) => ({
+      id: cc.courses.id,
+      title: cc.courses.title,
+      description: cc.courses.description,
+      price: cc.courses.price,
+      is_published: cc.courses.is_published,
+    })).filter((course: any) => course.is_published);
 
-    if (combo.is_flexible) {
-      // Para combos flexibles, obtener todos los cursos publicados
-      const { data: allCourses, error: coursesError } = await supabaseAdmin
-        .from('courses')
-        .select('id, title, description, price, is_published')
-        .eq('is_published', true)
-        .order('created_at', { ascending: false });
-
-      if (coursesError) {
-        throw coursesError;
-      }
-
-      availableCourses = allCourses || [];
-    } else {
-      // Para combos fijos, obtener cursos asociados en combo_courses
-      const associatedCourses = combo.combo_courses || [];
-      availableCourses = associatedCourses.map((cc: any) => ({
-        id: cc.courses.id,
-        title: cc.courses.title,
-        description: cc.courses.description,
-        price: cc.courses.price,
-        is_published: cc.courses.is_published,
-      })).filter((course: any) => course.is_published);
+    // Si no se encontraron cursos asociados al combo, mostramos un error claro
+    if (availableCourses.length === 0) {
+      return NextResponse.json({ 
+        error: `El combo "${combo.title || comboId}" no tiene cursos habilitados. Por favor, el administrador debe configurar los cursos en la tabla combo_courses.` 
+      }, { status: 400 });
     }
 
     return NextResponse.json({
