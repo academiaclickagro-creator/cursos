@@ -836,7 +836,7 @@ function CheckoutContent() {
               </div>
             )}
 
-            {/* Obsequio incluido: Agenda Digital */}
+            {/* Incluido en el combo: Agenda Digital */}
             {isCombo && item?.includes_agenda_digital && (
               <div className="p-5 sm:p-6 rounded-3xl bg-emerald-50/90 dark:bg-emerald-950/30 border-2 border-emerald-300/80 dark:border-emerald-700/70 shadow-sm flex items-start gap-3.5">
                 <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 dark:bg-emerald-500/20 border border-emerald-400/50 flex items-center justify-center shrink-0 mt-0.5">
@@ -845,10 +845,10 @@ function CheckoutContent() {
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-sm font-black text-emerald-900 dark:text-emerald-200">
-                      Obsequio incluido: Agenda Digital AGRO 2027
+                      Incluido en el combo: Agenda Digital AGRO 2027
                     </h3>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-emerald-600 text-white">
-                      Sin cargo
+                      Incluida
                     </span>
                   </div>
                   <p className="text-xs text-emerald-800/90 dark:text-emerald-300/90 leading-relaxed">
@@ -942,7 +942,7 @@ function CheckoutContent() {
                   <div className="mt-3 px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 flex items-start gap-2 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
                     <Calendar className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                     <span>
-                      Incluye <strong>Agenda Digital AGRO 2027 de obsequio</strong> (envío automático por email al alumno).
+                      Incluye <strong>Agenda Digital AGRO 2027</strong> (envío automático por email al alumno).
                     </span>
                   </div>
                 )}

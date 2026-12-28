@@ -74,14 +74,12 @@ export async function fulfillComboAgendas({
           email: buyerEmail,
           tel: safePhone,
           cuotas: 'Combo Promocional',
-          monto: includesGiftDigitalAgenda && !agendaIds.includes('agenda_digital') ? 0 : amountPaid,
+          monto: amountPaid,
           estado_pago: 'Confirmado',
           enviado: true,
           fecha_envio: new Date().toISOString(),
           enviado_por: 'Sistema Automático (Combo)',
-          origen: includesGiftDigitalAgenda && !agendaIds.includes('agenda_digital')
-            ? 'combo_regalo'
-            : 'combo_promocional',
+          origen: 'combo_promocional',
         },
         { onConflict: 'id' }
       );

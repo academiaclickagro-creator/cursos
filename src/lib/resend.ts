@@ -296,7 +296,7 @@ export async function sendTestEmail({
 }
 
 /**
- * 4. Email de Entrega Sin Cargo de la Agenda AGRO 2027 (Edición Digital) por compra de Combo
+ * 4. Email de Entrega de la Agenda AGRO 2027 (Edición Digital) incluida en el Combo
  */
 export async function sendDigitalAgendaGiftEmail({
   email,
@@ -334,15 +334,15 @@ export async function sendDigitalAgendaGiftEmail({
         <div class="container">
           <div class="header">
             <h1>AGENDA AGRO 2027 · EDICIÓN DIGITAL</h1>
-            <p>Beneficio Sin Cargo por tu Compra de Combo</p>
+            <p>Incluida en tu Compra de Combo</p>
           </div>
           <div class="body">
             <h2 style="margin-top: 0;">¡Hola, ${fullName}!</h2>
-            <p>Por haber adquirido el combo <strong>${comboTitle}</strong>, incluimos <strong>sin cargo</strong> tu ejemplar de la <strong>Agenda Agro 2027 (Edición Digital Interactiva)</strong>.</p>
+            <p>Por haber adquirido el combo <strong>${comboTitle}</strong>, te enviamos tu ejemplar de la <strong>Agenda Agro 2027 (Edición Digital Interactiva)</strong>.</p>
 
             <div class="gift-box">
               <strong style="color: #166534;">Archivo oficial: Agenda agro 2027.pdf (Edición Interactiva)</strong><br>
-              <span style="font-size: 13px; color: #334155;">Ya podés descargarla y utilizarla en tu tablet, notebook o teléfono sin costo adicional.</span>
+              <span style="font-size: 13px; color: #334155;">Ya podés descargarla y utilizarla en tu tablet, notebook o teléfono.</span>
             </div>
 
             <div style="text-align: center;">
@@ -372,7 +372,7 @@ export async function sendDigitalAgendaGiftEmail({
     const result = await client.emails.send({
       from: fromEmail,
       to: email,
-      subject: 'Tu Agenda AGRO 2027 Digital de regalo ya está lista · Academia Click Agro',
+      subject: 'Tu Agenda AGRO 2027 Digital ya está lista · Academia Click Agro',
       html: htmlContent,
     });
 

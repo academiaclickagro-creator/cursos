@@ -611,7 +611,7 @@ export default function HomePage() {
                           <div className="mt-1.5 pt-1.5 border-t border-amber-400/25 flex items-center gap-1.5 text-[11px] font-bold text-lime-300">
                             <Sparkles className="w-3.5 h-3.5 text-lime-300 shrink-0" />
                             <span>
-                              Regalo sin cargo: Edición Digital Agenda AGRO 2027 (envío automático a tu email)
+                              Incluye Edición Digital Agenda AGRO 2027 (envío automático a tu email)
                             </span>
                           </div>
                         )}

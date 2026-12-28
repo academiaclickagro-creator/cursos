@@ -637,7 +637,7 @@ export default function AdminCoursesPage() {
                   {combo.includes_agenda_digital && (
                     <div className="mt-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 border border-amber-300/70 dark:border-amber-800">
                       <Calendar className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                      <span>+ Agenda AGRO 2027 Digital GRATIS</span>
+                      <span>+ Agenda AGRO 2027 Digital incluida</span>
                     </div>
                   )}
 
@@ -1532,7 +1532,7 @@ export default function AdminCoursesPage() {
                 </div>
               )}
 
-              {/* Regalo opcional: Agenda AGRO 2027 Digital sin cargo */}
+              {/* Agenda AGRO 2027 Digital incluida en el combo */}
               <div className="p-3.5 rounded-xl border border-amber-300/80 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/20">
                 <label className="flex items-start gap-2.5 cursor-pointer">
                   <input
@@ -1546,10 +1546,10 @@ export default function AdminCoursesPage() {
                   <div className="space-y-0.5">
                     <span className="font-bold text-xs text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
                       <Calendar className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                      <span>Incluir Agenda AGRO 2027 — Edición Digital de regalo (Sin cargo)</span>
+                      <span>Incluir Agenda AGRO 2027 — Edición Digital en el combo</span>
                     </span>
                     <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-snug">
-                      Con la compra de este combo, se enviará automáticamente la edición digital interactiva de Agenda Agro 2027 al correo electrónico registrado del alumno. El alumno solo abona el valor del combo.
+                      Con la compra de este combo, se enviará automáticamente la edición digital interactiva de Agenda Agro 2027 al correo electrónico registrado del alumno.
                     </p>
                   </div>
                 </label>
