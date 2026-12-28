@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="500" height="500">
+  <defs>
+    <linearGradient id="unlzGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0F2B5C" />
+      <stop offset="100%" stop-color="#081A3A" />
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F59E0B" />
+      <stop offset="100%" stop-color="#B45309" />
+    </linearGradient>
+  </defs>
+
+  <!-- Círculos de marco exterior -->
+  <circle cx="250" cy="250" r="236" fill="#F8FAFC" stroke="#0F2B5C" stroke-width="12" />
+  <circle cx="250" cy="250" r="222" fill="none" stroke="url(#goldGrad)" stroke-width="4" />
+
+  <!-- Corona ornamental superior -->
+  <path d="M 220 100 L 250 80 L 280 100 L 265 115 L 235 115 Z" fill="url(#goldGrad)" />
+  <circle cx="250" cy="74" r="5" fill="#F59E0B" />
+  <circle cx="218" cy="94" r="4" fill="#F59E0B" />
+  <circle cx="282" cy="94" r="4" fill="#F59E0B" />
+
+  <!-- Texto Superior Curvado o Centrado -->
+  <text x="250" y="145" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="16" fill="#0F2B5C" letter-spacing="2">
+    UNIVERSIDAD NACIONAL
+  </text>
+  <text x="250" y="170" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="16" fill="#0F2B5C" letter-spacing="2">
+    DE LOMAS DE ZAMORA
+  </text>
+
+  <!-- Sigla UNLZ central destacada -->
+  <rect x="110" y="200" width="280" height="95" rx="16" fill="#0F2B5C" />
+  <text x="250" y="272" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="72" fill="#FFFFFF" letter-spacing="6">
+    UNLZ
+  </text>
+
+  <!-- Facultad de Ciencias Agrarias -->
+  <text x="250" y="335" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="14.5" fill="#B45309" letter-spacing="1.5">
+    FACULTAD DE CIENCIAS AGRARIAS
+  </text>
+
+  <!-- Separador dorado -->
+  <line x1="140" y1="355" x2="360" y2="355" stroke="url(#goldGrad)" stroke-width="2.5" stroke-linecap="round" />
+
+  <!-- Lema / Año -->
+  <text x="250" y="385" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="12" fill="#64748B" letter-spacing="2">
+    BUENOS AIRES • ARGENTINA
+  </text>
+  <text x="250" y="405" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="600" font-size="10.5" fill="#94A3B8" letter-spacing="1">
+    CONVENIO ACADÉMICO OFICIAL
+  </text>
+</svg>
