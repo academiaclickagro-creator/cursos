@@ -263,14 +263,6 @@ const APP_SECTIONS = [
     requiredTables: ['comments', 'lessons', 'courses', 'profiles', 'site_settings'],
   },
   {
-    name: 'API: Simulación de Checkout (Dev / Admin)',
-    type: 'API Endpoint',
-    path: '/api/checkout/simulate',
-    file: 'src/app/api/checkout/simulate/route.ts',
-    description: 'Simulación de compra habilitada en dev y restringida a admin en producción',
-    requiredTables: ['courses', 'combos', 'combo_courses', 'coupons', 'profiles', 'enrollments'],
-  },
-  {
     name: 'API: Diagnóstico de Estado del Sistema',
     type: 'API Endpoint',
     path: '/api/admin/system-status',

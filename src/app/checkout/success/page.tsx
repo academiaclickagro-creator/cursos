@@ -3,14 +3,13 @@
 import React, { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { CheckCircle2, GraduationCap, ArrowRight, Mail, ShieldCheck, PlayCircle, Sparkles } from 'lucide-react';
+import { CheckCircle2, GraduationCap, ArrowRight, Mail, ShieldCheck, PlayCircle } from 'lucide-react';
 
 function SuccessContent() {
   const searchParams = useSearchParams();
   const slug = searchParams.get('slug');
   const title = searchParams.get('title');
   const buyerName = searchParams.get('buyer_name');
-  const isSimulated = searchParams.get('simulated') === 'true';
   const paymentId = searchParams.get('payment_id') || searchParams.get('collection_id');
 
   const classroomUrl = slug ? `/dashboard/cursos/${slug}` : '/dashboard';
@@ -27,14 +26,8 @@ function SuccessContent() {
         <div className="flex flex-wrap items-center justify-center gap-1.5 mb-2">
           <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-agro-500/20 text-agro-300 border border-agro-500/30">
             <ShieldCheck className="w-3.5 h-3.5 text-agro-400" />
-            {isSimulated ? 'Pago Simulado Acreditado' : 'Transacción Aprobada'}
+            Transacción Aprobada
           </span>
-          {isSimulated && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-              <Sparkles className="w-3 h-3 text-amber-400" />
-              Modo Pruebas
-            </span>
-          )}
         </div>
 
         <h1 className="text-2xl sm:text-3xl font-black text-white mt-1">
@@ -60,9 +53,7 @@ function SuccessContent() {
         <div className="flex items-start gap-2.5 text-zinc-300">
           <Mail className="w-4 h-4 text-agro-400 shrink-0 mt-0.5" />
           <span>
-            {isSimulated
-              ? 'Ya iniciaste sesión en tu cuenta de prueba para que puedas cursar de inmediato.'
-              : 'Te enviamos un correo electrónico con la confirmación de tu inscripción y los datos de acceso al campus.'}
+            Te enviamos un correo electrónico con la confirmación de tu inscripción y los datos de acceso al campus.
           </span>
         </div>
         {paymentId && (

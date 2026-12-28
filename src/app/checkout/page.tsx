@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { isMasterAdminEmail } from '@/lib/adminConfig';
 import Image from 'next/image';
 import { 
   ShieldCheck, 
@@ -35,8 +34,6 @@ function CheckoutContent() {
   const [availableCourses, setAvailableCourses] = useState<any[]>([]);
   const [selectedCourseIds, setSelectedCourseIds] = useState<string[]>([]);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
-  const [canSimulate, setCanSimulate] = useState(process.env.NODE_ENV !== 'production');
-  const [isSimulating, setIsSimulating] = useState(false);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [phone, setPhone] = useState('');
@@ -95,14 +92,6 @@ function CheckoutContent() {
             .select('full_name, role')
             .eq('id', currentUser.id)
             .maybeSingle();
-
-          const isAdminAccount =
-            prof?.role === 'admin' ||
-            meta.role === 'admin' ||
-            isMasterAdminEmail(currentUser.email);
-          if (isAdminAccount) {
-            setCanSimulate(true);
-          }
 
           let nameToSplit = meta.full_name;
           if (!nameToSplit && prof?.full_name) {
@@ -427,7 +416,7 @@ function CheckoutContent() {
         throw new Error(data.error || 'Ocurrió un error al iniciar el pago en Mercado Pago.');
       }
 
-      const redirectUrl = data.checkout_url || data.init_point || data.sandbox_init_point;
+      const redirectUrl = data.checkout_url || data.init_point;
       if (!redirectUrl) {
         throw new Error('Mercado Pago no devolvió un enlace de pago válido.');
       }
@@ -437,56 +426,6 @@ function CheckoutContent() {
       console.error(err);
       setErrorMsg(err?.message || 'Ocurrió un error al procesar la sesión de pago.');
       setIsSubmitting(false);
-    }
-  };
-
-  // 5. Simulación de pago restringida a desarrollo o administradores autenticados
-  const handleSimulatePayment = async () => {
-    if (!validateBuyerForm()) return;
-
-    setIsSimulating(true);
-    setErrorMsg(null);
-
-    try {
-      const payload = buildCheckoutPayload();
-      if (password.length >= 6) {
-        try {
-          sessionStorage.setItem(
-            'clickagro_session_pwd',
-            JSON.stringify({ email: payload.user_email, password })
-          );
-        } catch {}
-      }
-      const headers = await getAuthHeaders();
-
-      const response = await fetch('/api/checkout/simulate', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(payload),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok || !data.success) {
-        throw new Error(data.error || 'Ocurrió un error al simular el pago.');
-      }
-
-      if (data.temp_password) {
-        try {
-          await supabaseBrowser.auth.signInWithPassword({
-            email: payload.user_email,
-            password: data.temp_password,
-          });
-        } catch (authErr) {
-          console.warn('Error al auto-iniciar sesión:', authErr);
-        }
-      }
-
-      window.location.href = data.redirect_url;
-    } catch (err: any) {
-      console.error(err);
-      setErrorMsg(err?.message || 'Ocurrió un error al simular el pago.');
-      setIsSimulating(false);
     }
   };
 
@@ -1003,7 +942,7 @@ function CheckoutContent() {
               {/* Botón de Pago Principal */}
               <button
                 onClick={handleProceedToPayment}
-                disabled={isSubmitting || isSimulating}
+                disabled={isSubmitting}
                 className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-4 rounded-xl bg-agro-500 hover:bg-agro-600 text-white font-bold text-sm sm:text-base shadow-lg shadow-agro-500/25 hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed uppercase tracking-wide"
               >
                 {isSubmitting ? (
@@ -1018,30 +957,6 @@ function CheckoutContent() {
                   </>
                 )}
               </button>
-
-              {canSimulate && (
-                <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-900/50 text-center space-y-2">
-                  <p className="text-[11px] font-bold text-amber-800 dark:text-amber-300 flex items-center justify-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    Herramienta de Prueba (Solo Admin / Desarrollo)
-                  </p>
-                  <button
-                    type="button"
-                    onClick={handleSimulatePayment}
-                    disabled={isSubmitting || isSimulating}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-zinc-900 dark:bg-zinc-800 hover:bg-zinc-800 dark:hover:bg-zinc-700 text-white text-xs font-bold transition-colors disabled:opacity-50"
-                  >
-                    {isSimulating ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        <span>Simulando acreditación...</span>
-                      </>
-                    ) : (
-                      <span>Simular pago aprobado</span>
-                    )}
-                  </button>
-                </div>
-              )}
             </div>
           </div>
 

@@ -462,9 +462,7 @@ export async function POST(request: Request) {
       body: preferenceBody,
     });
 
-    const checkoutUrl = mpStatus.isSandbox
-      ? preferenceResult.sandbox_init_point || preferenceResult.init_point
-      : preferenceResult.init_point;
+    const checkoutUrl = preferenceResult.init_point;
 
     // Log estructurado en servidor (sin exponer secretos ni tokens)
     console.info(
@@ -485,14 +483,12 @@ export async function POST(request: Request) {
         },
         external_reference_length: externalReference.length,
         has_init_point: Boolean(preferenceResult.init_point),
-        has_sandbox_init_point: Boolean(preferenceResult.sandbox_init_point),
       })
     );
 
     return NextResponse.json({
       preference_id: preferenceResult.id,
       init_point: preferenceResult.init_point,
-      sandbox_init_point: preferenceResult.sandbox_init_point,
       checkout_url: checkoutUrl,
       mode: mpStatus.mode,
       auto_return_enabled: isPublicHttps,
@@ -506,7 +502,7 @@ export async function POST(request: Request) {
     const mpStatus = error?.status || error?.statusCode;
     const isAuthError = mpStatus === 401 || mpStatus === 403;
     const friendlyError = isAuthError
-      ? 'Mercado Pago rechazó el MP_ACCESS_TOKEN configurado. Verificá que el token de prueba (TEST-...) o producción (APP_USR-...) sea válido y esté activo.'
+      ? 'Mercado Pago rechazó el MP_ACCESS_TOKEN configurado. Verificá que el token de producción (APP_USR-...) sea válido y esté activo.'
       : 'Error al generar la preferencia de pago en Mercado Pago.';
 
     return NextResponse.json(
