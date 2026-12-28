@@ -24,7 +24,7 @@ const ComboRegalaConocimiento = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // ID del combo "Regala Conocimiento" - esto debería venir de la base de datos o ser configurable
+  // ID del combo "Regala Conocimiento"
   const comboId = 'regala-conocimiento';
 
   useEffect(() => {
@@ -33,6 +33,7 @@ const ComboRegalaConocimiento = () => {
 
   const fetchComboCourses = async () => {
     try {
+      // Intentamos obtener los cursos específicos habilitados para este combo
       const response = await fetch(`/api/admin/combos/${comboId}/courses`);
       const data = await response.json();
       
@@ -47,10 +48,11 @@ const ComboRegalaConocimiento = () => {
           includesAgenda: data.includesAgenda,
         });
       } else {
-        setError('Error al cargar los cursos del combo');
+        // Fallback: Si el combo no existe en la DB con ese ID exacto, informamos
+        setError('El combo "Regala Conocimiento" debe ser configurado en el panel de administración con los 5 cursos habilitados.');
       }
     } catch (err) {
-      setError('Error de conexión');
+      setError('Error de conexión al cargar el combo');
     } finally {
       setLoading(false);
     }
@@ -81,12 +83,19 @@ const ComboRegalaConocimiento = () => {
 
   return (
     <div className="max-w-4xl mx-auto p-6 bg-white rounded-lg shadow-lg">
-      <h1 className="text-3xl font-bold text-gray-800 mb-2">Combo Regala Conocimiento</h1>
-      {comboData && (
-        <p className="text-lg text-gray-600 mb-8">
-          Elige 1 curso de los disponibles para este combo + la agenda digital AGRO 2027
-        </p>
-      )}
+      <div className="flex justify-between items-start mb-6">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-800">Combo Regala Conocimiento</h1>
+          <p className="text-gray-600 mt-2">
+            Selecciona 1 curso de la lista exclusiva habilitada + la agenda digital AGRO 2027
+          </p>
+        </div>
+        {!loading && !error && (
+          <span className="bg-blue-100 text-blue-800 text-xs font-semibold px-2.5 py-0.5 rounded-full">
+            {courses.length} Cursos disponibles
+          </span>
+        )}
+      </div>
 
       <div className="space-y-6">
         {/* Selección de curso */}
