@@ -20,7 +20,7 @@ const DEFAULT_SITE_SETTINGS: Record<string, { value: string; description: string
     description: 'Número oficial de WhatsApp para soporte y consultas (formato internacional sin +)',
   },
   support_email: {
-    value: 'info@clickagro.com',
+    value: 'info@clickagro.org',
     description: 'Correo electrónico de atención al cliente y soporte',
   },
   teacher_alert_email: {

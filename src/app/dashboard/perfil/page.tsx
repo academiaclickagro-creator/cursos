@@ -318,7 +318,7 @@ export default function StudentProfilePage() {
                   className="w-full px-4 py-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-800/50 text-zinc-500 text-sm cursor-not-allowed"
                 />
                 <span className="text-[11px] text-zinc-400 mt-1 block">
-                  Para modificar tu correo de acceso contacta a soporte@clickagro.com.ar.
+                  Para modificar tu correo de acceso contacta a info@clickagro.org.
                 </span>
               </div>
 

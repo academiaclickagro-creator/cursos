@@ -97,7 +97,7 @@ export default function AdminConfiguracionPage() {
 
   // Estados de Formulario
   const [whatsappNumber, setWhatsappNumber] = useState('5491100000000');
-  const [supportEmail, setSupportEmail] = useState('info@clickagro.com');
+  const [supportEmail, setSupportEmail] = useState('info@clickagro.org');
   const [teacherAlertEmail, setTeacherAlertEmail] = useState('profesores@clickagro.com.ar');
   
   // Resend
@@ -229,7 +229,7 @@ export default function AdminConfiguracionPage() {
     // Email soporte
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!supportEmail || !emailRegex.test(supportEmail.trim())) {
-      errors.supportEmail = 'Ingresa un correo electrónico de soporte válido (ej: info@clickagro.com).';
+      errors.supportEmail = 'Ingresa un correo electrónico de soporte válido (ej: info@clickagro.org).';
     }
 
     // Email alertas profesores
@@ -415,7 +415,7 @@ WITH CHECK (EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role
 INSERT INTO public.site_settings (key, value, description)
 VALUES 
   ('whatsapp_number', '5491100000000', 'WhatsApp oficial'),
-  ('support_email', 'info@clickagro.com', 'Email de soporte'),
+  ('support_email', 'info@clickagro.org', 'Email de soporte'),
   ('teacher_alert_email', 'profesores@clickagro.com.ar', 'Email de alertas docentes'),
   ('resend_from_email', 'Academia Click Agro <notificaciones@academiaclickagro.com.ar>', 'Remitente oficial'),
   ('resend_api_key', '', 'API Key de Resend (re_...)'),
@@ -668,7 +668,7 @@ ON CONFLICT (key) DO NOTHING;`;
                           setValidationErrors((prev) => ({ ...prev, supportEmail: undefined }));
                         }
                       }}
-                      placeholder="info@clickagro.com"
+                      placeholder="info@clickagro.org"
                       className={`w-full px-4 py-2.5 rounded-xl border ${
                         validationErrors.supportEmail
                           ? 'border-red-500 focus:ring-red-500/20'

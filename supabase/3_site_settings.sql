@@ -83,7 +83,7 @@ VALUES
   ),
   (
     'support_email',
-    'contacto@clickagro.com.ar',
+    'info@clickagro.org',
     'Correo electrónico oficial de atención al cliente y soporte técnico'
   ),
   (

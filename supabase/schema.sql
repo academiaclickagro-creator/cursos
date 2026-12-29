@@ -399,7 +399,7 @@ CREATE POLICY "site_settings_admin_manage"
 INSERT INTO public.site_settings (key, value, description)
 VALUES 
   ('whatsapp_number', '5491100000000', 'Número oficial de WhatsApp para soporte y consultas'),
-  ('support_email', 'contacto@clickagro.com.ar', 'Correo electrónico oficial de atención al cliente'),
+  ('support_email', 'info@clickagro.org', 'Correo electrónico oficial de atención al cliente'),
   ('teacher_alert_email', 'profesores@clickagro.com.ar', 'Correo de alertas para consultas de alumnos'),
   ('resend_from_email', 'Academia Click Agro <notificaciones@clickagro.com.ar>', 'Remitente oficial de correos'),
   ('resend_api_key', '', 'API Key de Resend (fallback a env RESEND_API_KEY)'),
